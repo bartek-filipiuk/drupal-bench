@@ -65,6 +65,65 @@ class IdeasPageCacheTest extends BrowserTestBase {
   }
 
   /**
+   * The board shows every change at once and comes from the cache otherwise.
+   */
+  public function testBoardForAnonymousVisitors(): void {
+    Role::load('anonymous')->grantPermissions(['view ideas'])->save();
+    $voting = $this->container->get(IdeaVoting::class);
+    $voter = $this->drupalCreateUser();
+    $this->assertCachedBoard([]);
+
+    $old = Idea::create(['title' => 'Old', 'description' => 'Some text', 'uid' => 0, 'created' => 1000]);
+    $old->save();
+    $this->assertCachedBoard([$old->id() => '0']);
+    $new = Idea::create(['title' => 'New', 'description' => 'Some text', 'uid' => $voter->id()]);
+    $new->save();
+    $this->assertCachedBoard([$new->id() => '0', $old->id() => '0']);
+
+    $voting->vote((int) $old->id(), (int) $voter->id());
+    $this->assertCachedBoard([$old->id() => '1', $new->id() => '0']);
+    $voting->unvote((int) $old->id(), (int) $voter->id());
+    $this->assertCachedBoard([$new->id() => '0', $old->id() => '0']);
+    $voting->vote((int) $old->id(), (int) $voter->id());
+
+    // Every filter is a page of its own, also one without any idea yet.
+    $this->assertCachedBoard([], 'planned');
+    $this->assertCachedBoard([$old->id() => '1', $new->id() => '0'], 'open');
+    $old->set('status', 'planned')->save();
+    $this->assertCachedBoard([$old->id() => '1'], 'planned');
+    $this->assertCachedBoard([$new->id() => '0'], 'open');
+
+    $old->setUnpublished()->save();
+    $this->assertCachedBoard([$new->id() => '0']);
+    $old->setPublished()->save();
+    $this->assertCachedBoard([$old->id() => '1', $new->id() => '0']);
+
+    // The vote and the idea of the account go with it.
+    $voter->delete();
+    $this->assertCachedBoard([$old->id() => '0']);
+  }
+
+  /**
+   * Asserts a fresh board first and the same one from the cache after it.
+   *
+   * @param array<int|string, string> $votes
+   *   The expected numbers of votes keyed by idea, in the order of the board.
+   * @param string|null $status
+   *   The status to filter by.
+   */
+  protected function assertCachedBoard(array $votes, ?string $status = NULL): void {
+    foreach (['MISS', 'HIT'] as $cache) {
+      $this->drupalGet('ideas', ['query' => array_filter(['status' => $status])]);
+      $this->assertSession()->responseHeaderEquals('X-Drupal-Cache', $cache);
+      $shown = [];
+      foreach ($this->getSession()->getPage()->findAll('css', '[data-idea-votes]') as $element) {
+        $shown[$element->getAttribute('data-idea-votes')] = $element->getHtml();
+      }
+      $this->assertSame($votes, $shown);
+    }
+  }
+
+  /**
    * The button of one person is not shown to the next one.
    */
   public function testButtonIsPersonal(): void {
@@ -88,6 +147,11 @@ class IdeasPageCacheTest extends BrowserTestBase {
         $this->assertNull($this->getSession()->getPage()->find('css', "input[value='$missing']"));
         $assert->linkNotExists('Edit');
       }
+      // The board is the same for everybody, so it says nothing about a person.
+      $this->drupalGet('ideas');
+      $assert->elementTextEquals('css', "[data-idea-votes='{$idea->id()}']", '1');
+      $assert->elementNotExists('css', 'form');
+      $assert->pageTextNotContains($ann->getAccountName());
     }
   }
 

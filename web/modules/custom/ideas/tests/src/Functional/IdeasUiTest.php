@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\ideas\Functional;
 
 use Behat\Mink\Driver\BrowserKitDriver;
+use Behat\Mink\Element\NodeElement;
 use Drupal\ideas\Entity\Idea;
 use Drupal\ideas\IdeaVoting;
 use Drupal\Tests\BrowserTestBase;
@@ -47,6 +48,7 @@ class IdeasUiTest extends BrowserTestBase {
     parent::setUp();
     $this->drupalPlaceBlock('page_title_block');
     $this->drupalPlaceBlock('local_tasks_block');
+    $this->drupalPlaceBlock('local_actions_block');
     $this->drupalPlaceBlock('system_breadcrumb_block');
     Role::load('anonymous')->grantPermissions(['view ideas'])->save();
     $this->author = $this->drupalCreateUser(['view ideas', 'create ideas']);
@@ -322,6 +324,115 @@ class IdeasUiTest extends BrowserTestBase {
     $this->drupalGet($path);
     $assert->statusCodeEquals(200);
     $this->assertVotes($id, 1, NULL);
+  }
+
+  /**
+   * The order, pages and filters of the board, the same for moderators.
+   */
+  public function testBoard(): void {
+    $assert = $this->assertSession();
+    $this->drupalGet('ideas');
+    $assert->statusCodeEquals(200);
+    $assert->elementTextEquals('css', 'h1', 'Ideas');
+    $assert->pageTextContains('There are no ideas here yet.');
+
+    $title = '<em>Dark</em> & light';
+    $first = $this->createIdea(['title' => $title, 'votes' => 3, 'created' => 500, 'status' => 'done'])->id();
+    $oldest = $this->createIdea(['votes' => 1, 'created' => 1000])->id();
+    $newest = $this->createIdea(['votes' => 1, 'created' => 2000])->id();
+    $same_time = $this->createIdea(['votes' => 1, 'created' => 2000, 'status' => 'declined'])->id();
+    $between = $this->createIdea(['votes' => 1, 'created' => 1500])->id();
+    $planned = [];
+    for ($i = 0; $i < 21; $i++) {
+      array_unshift($planned, $this->createIdea(['status' => 'planned', 'created' => 100])->id());
+    }
+    $this->createIdea(['title' => 'Hidden idea', 'votes' => 9, 'published' => FALSE]);
+    $this->createIdea(['title' => 'Merged idea', 'votes' => 9, 'merged_into' => $first]);
+    $all = [$first, $same_time, $newest, $between, $oldest, ...$planned];
+
+    foreach ([NULL, $this->moderator] as $account) {
+      if ($account) {
+        $this->drupalLogin($account);
+      }
+      $this->assertBoard(array_slice($all, 0, 20));
+      $assert->pageTextNotContains('Hidden idea');
+      $assert->pageTextNotContains('Merged idea');
+      $this->assertBoard(array_slice($all, 20), ['page' => 1]);
+    }
+    $this->drupalLogout();
+
+    $this->assertBoard([$first], ['status' => 'done']);
+    $row = $assert->elementExists('css', 'tbody tr');
+    $this->assertSame("$title Done 3", $row->getText());
+    $this->assertSame('3', $assert->elementExists('css', "[data-idea-votes='$first']", $row)->getHtml());
+    $this->clickLink($title);
+    $assert->addressEquals("ideas/$first");
+
+    $this->assertBoard([$newest, $between, $oldest], ['status' => 'open']);
+    $this->assertBoard([$same_time], ['status' => 'declined']);
+    $this->assertBoard(array_slice($planned, 0, 20), ['status' => 'planned']);
+    $this->clickLink('Next page');
+    $this->assertSame([$planned[20]], $this->idsOnBoard());
+
+    // Whatever the address says, there is a board.
+    foreach (['bogus', '', 'Open', '0', ['planned']] as $status) {
+      $this->assertBoard(array_slice($all, 0, 20), ['status' => $status]);
+    }
+    foreach (['-1', 'x', ''] as $page) {
+      $this->assertBoard(array_slice($all, 0, 20), ['page' => $page]);
+    }
+    $this->assertBoard(array_slice($all, 20), ['page' => '999999999999999999999']);
+  }
+
+  /**
+   * Who may open the board and who is offered to add an idea there.
+   */
+  public function testBoardAccess(): void {
+    $assert = $this->assertSession();
+    $this->drupalGet('ideas');
+    $assert->statusCodeEquals(200);
+    $assert->linkNotExists('Add idea');
+
+    $this->drupalLogin($this->author);
+    $this->drupalGet('ideas');
+    $this->clickLink('Add idea');
+    $assert->addressEquals('ideas/add');
+
+    Role::load('anonymous')->revokePermission('view ideas')->save();
+    $this->createIdea();
+    foreach ([$this->drupalCreateUser(), NULL] as $account) {
+      $account ? $this->drupalLogin($account) : $this->drupalLogout();
+      $this->drupalGet('ideas');
+      $assert->statusCodeEquals(403);
+      $assert->pageTextNotContains('Dark mode');
+    }
+  }
+
+  /**
+   * Opens the board and asserts its ideas in their order.
+   *
+   * @param array<int|string|null> $ids
+   *   The expected ids.
+   * @param array<string, mixed> $query
+   *   The query of the address.
+   */
+  protected function assertBoard(array $ids, array $query = []): void {
+    $this->drupalGet('ideas', ['query' => $query]);
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSame($ids, $this->idsOnBoard(), (string) json_encode($query));
+  }
+
+  /**
+   * The ids of the ideas on the page.
+   *
+   * @return array<string|null>
+   *   The ids from top to bottom.
+   */
+  protected function idsOnBoard(): array {
+    return array_map(
+      static fn (NodeElement $element): ?string => $element->getAttribute('data-idea-votes'),
+      $this->getSession()->getPage()->findAll('css', '[data-idea-votes]'),
+    );
   }
 
   /**
