@@ -173,6 +173,12 @@ class IdeaAccessTest extends KernelTestBase {
       }
     }
 
+    // A moderator who may vote too sees hidden ideas, but nobody votes on them.
+    $voting_moderator = $this->createUser(['administer ideas', 'vote on ideas']);
+    $this->assertTrue($ideas['open']->access('vote', $voting_moderator));
+    $this->assertTrue($ideas['hidden']->access('view', $voting_moderator));
+    $this->assertFalse($ideas['hidden']->access('vote', $voting_moderator));
+
     // Not even the account that passes every permission check deletes ideas.
     $this->assertFalse($target->access('delete', User::load(1)));
 

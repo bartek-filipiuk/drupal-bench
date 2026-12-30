@@ -7,6 +7,7 @@ namespace Drupal\Tests\ideas\Functional;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Url;
 use Drupal\ideas\Entity\Idea;
+use Drupal\ideas\IdeaVoting;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\jsonapi\Functional\JsonApiRequestTestTrait;
 use Drupal\user\Entity\Role;
@@ -265,6 +266,43 @@ class IdeasJsonApiTest extends BrowserTestBase {
     $this->drupalLogin($this->drupalCreateUser(['create ideas']));
     $this->assertSame([], $this->titles());
     $this->assertSame(403, $this->api('GET', '/' . $public->uuid())[0]);
+  }
+
+  /**
+   * The number of votes is there to read, the votes themselves are not.
+   */
+  public function testVotes(): void {
+    $idea = $this->createIdea();
+    $this->createIdea(['title' => 'Nobody wants this']);
+    $id = (int) $idea->id();
+    $voter = $this->drupalCreateUser(['view ideas']);
+    $voting = $this->container->get(IdeaVoting::class);
+    $path = '/' . $idea->uuid();
+
+    // Both the anonymous answer and the one of a session are cached before.
+    foreach ([NULL, $this->moderator] as $account) {
+      $account && $this->drupalLogin($account);
+      foreach (['vote' => 1, 'unvote' => 0] as $action => $votes) {
+        $this->api('GET', $path);
+        $this->titles('?sort=-votes');
+        $this->assertTrue($voting->$action($id, (int) $voter->id()));
+        [$status, $body] = $this->api('GET', $path);
+        $this->assertSame(200, $status);
+        $this->assertSame($votes, Json::decode($body)['data']['attributes']['votes']);
+        $this->assertStringNotContainsString($voter->uuid(), $body);
+        $this->assertSame($votes ? ['Dark mode'] : [], $this->titles('?filter[votes]=1'));
+      }
+    }
+
+    // Whoever may edit the idea cannot set the number.
+    $voting->vote($id, (int) $voter->id());
+    $this->assertSame(403, $this->patch($idea, ['votes' => 99]));
+    $this->assertSame(200, $this->patch($idea, ['title' => 'Darker mode']));
+    $this->assertSame(1, Json::decode($this->api('GET', $path)[1])['data']['attributes']['votes']);
+
+    $response = $this->request('GET', Url::fromUri($this->baseUrl . '/jsonapi'), []);
+    $links = array_keys(Json::decode((string) $response->getBody())['links']);
+    $this->assertSame(['idea--idea'], array_values(preg_grep('/idea|vote/', $links)));
   }
 
 }

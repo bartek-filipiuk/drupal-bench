@@ -205,6 +205,14 @@ class Idea extends ContentEntityBase implements EntityChangedInterface, EntityOw
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public static function postDelete(EntityStorageInterface $storage, array $entities): void {
+    parent::postDelete($storage, $entities);
+    \Drupal::database()->delete('idea_vote')->condition('idea_id', array_keys($entities), 'IN')->execute();
+  }
+
+  /**
    * The guarded values, as strings that can be compared.
    *
    * @return array<string, string>

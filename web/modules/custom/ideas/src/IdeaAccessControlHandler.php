@@ -40,7 +40,8 @@ class IdeaAccessControlHandler extends EntityAccessControlHandler {
       },
       'delete' => AccessResult::forbidden(),
       // Accounts and anonymous visitors can have the same permissions.
-      'vote' => AccessResult::allowedIf($may_view && !$merged && $account->isAuthenticated()
+      // Moderators see hidden ideas, but those take no votes.
+      'vote' => AccessResult::allowedIf($may_view && $entity->isPublished() && !$merged && $account->isAuthenticated()
         && $account->hasPermission('vote on ideas') && in_array($status, ['open', 'planned'], TRUE))
         ->addCacheContexts(['user.roles:authenticated']),
       'merge' => AccessResult::allowedIf($moderator && !$merged),

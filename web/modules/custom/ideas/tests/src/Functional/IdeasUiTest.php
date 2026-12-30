@@ -6,6 +6,7 @@ namespace Drupal\Tests\ideas\Functional;
 
 use Behat\Mink\Driver\BrowserKitDriver;
 use Drupal\ideas\Entity\Idea;
+use Drupal\ideas\IdeaVoting;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\user\Entity\Role;
 use Drupal\user\UserInterface;
@@ -246,6 +247,93 @@ class IdeasUiTest extends BrowserTestBase {
     $this->drupalGet($path);
     $assert->fieldValueEquals('Title', 'Dark mode');
     $assert->fieldValueEquals('Status', 'planned');
+  }
+
+  /**
+   * Voting on the page of an idea, also from windows that are out of date.
+   */
+  public function testVoting(): void {
+    $assert = $this->assertSession();
+    $idea = $this->createIdea();
+    $id = (int) $idea->id();
+    $path = "ideas/$id";
+    $voting = $this->container->get(IdeaVoting::class);
+    $voter = $this->drupalCreateUser(['view ideas', 'vote on ideas']);
+    $uid = (int) $voter->id();
+    $this->drupalLogin($voter);
+
+    $this->drupalGet($path);
+    $this->assertVotes($id, 0, 'Vote');
+    $this->submitForm([], 'Vote');
+    $assert->addressEquals($path);
+    $this->assertVotes($id, 1, 'Remove vote');
+    $this->submitForm([], 'Remove vote');
+    $assert->addressEquals($path);
+    $this->assertVotes($id, 0, 'Vote');
+
+    // In another window the same button has been pressed meanwhile. The form
+    // that is built for the old request has the other button by now.
+    $voting->vote($id, $uid);
+    $this->submitForm([], 'Vote');
+    $this->assertVotes($id, 1, 'Remove vote');
+    $voting->unvote($id, $uid);
+    $this->submitForm([], 'Remove vote');
+    $this->assertVotes($id, 0, 'Vote');
+
+    // Voting works while the idea is planned and is closed after that, also for
+    // a page that was opened before.
+    $idea->set('status', 'planned')->save();
+    $this->drupalGet($path);
+    foreach (['done' => 'Vote', 'declined' => 'Remove vote'] as $status => $button) {
+      $this->assertVotes($id, $votes = (int) ($button === 'Remove vote'), $button);
+      $idea->set('status', $status)->save();
+      $this->submitForm([], $button);
+      $assert->statusCodeEquals(200);
+      $assert->addressEquals($path);
+      $assert->statusMessageContains('Voting on this idea is closed.', 'error');
+      $this->assertVotes($id, $votes, NULL);
+      $this->drupalGet($path);
+      $assert->statusMessageNotExists();
+      $this->assertVotes($id, $votes, NULL);
+      // Next round: the vote is there and only its removal comes too late.
+      $idea->set('status', 'open')->save();
+      $voting->vote($id, $uid);
+      $this->drupalGet($path);
+    }
+
+    // Hidden meanwhile: the answer is the one for every hidden idea.
+    $this->assertVotes($id, 1, 'Remove vote');
+    $idea->setUnpublished()->save();
+    $this->submitForm([], 'Remove vote');
+    $assert->statusCodeEquals(403);
+    $this->assertTrue($voting->hasVoted($id, $uid));
+
+    // Moderators do not vote unless they have that permission too.
+    $idea->setPublished()->save();
+    $this->drupalLogin($this->moderator);
+    $this->drupalGet($path);
+    $this->assertVotes($id, 1, NULL);
+
+    // With it they do, but not on a hidden idea, which takes no votes.
+    $this->drupalLogin($this->drupalCreateUser(['administer ideas', 'vote on ideas']));
+    $this->drupalGet($path);
+    $this->assertVotes($id, 1, 'Vote');
+    $idea->setUnpublished()->save();
+    $this->drupalGet($path);
+    $assert->statusCodeEquals(200);
+    $this->assertVotes($id, 1, NULL);
+  }
+
+  /**
+   * Asserts the number of votes on the page and the only button to vote.
+   */
+  protected function assertVotes(int $id, int $votes, ?string $button): void {
+    $this->assertSame((string) $votes, $this->assertSession()->elementExists('css', "[data-idea-votes='$id']")->getHtml());
+    $values = [];
+    foreach ($this->getSession()->getPage()->findAll('css', 'form input[type="submit"]') as $input) {
+      $values[] = $input->getAttribute('value');
+    }
+    $this->assertSame($button === NULL ? [] : [$button], $values);
   }
 
 }

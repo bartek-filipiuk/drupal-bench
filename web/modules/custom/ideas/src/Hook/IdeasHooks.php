@@ -7,16 +7,23 @@ namespace Drupal\ideas\Hook;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\ideas\IdeaVoting;
 use Drupal\jsonapi\JsonApiFilter;
+use Drupal\user\UserInterface;
 
 /**
  * Hook implementations for ideas.
  */
 class IdeasHooks {
 
-  public function __construct(protected AccountInterface $currentUser) {}
+  public function __construct(
+    protected AccountInterface $currentUser,
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected IdeaVoting $voting,
+  ) {}
 
   /**
    * Implements hook_query_TAG_alter() for 'idea_access'.
@@ -54,6 +61,68 @@ class IdeasHooks {
     return [
       JsonApiFilter::AMONG_PUBLISHED => AccessResult::allowedIfHasPermission($account, 'view ideas'),
     ];
+  }
+
+  /**
+   * Implements hook_user_cancel().
+   *
+   * The ideas of a cancelled account are treated like its other content. The
+   * votes of a blocked account still count.
+   *
+   * @param array<string, mixed> $edit
+   *   The submitted values of the cancel form.
+   * @param \Drupal\user\UserInterface $account
+   *   The account.
+   * @param string $method
+   *   The cancel method.
+   */
+  #[Hook('user_cancel')]
+  public function userCancel(array $edit, UserInterface $account, string $method): void {
+    if (!in_array($method, ['user_cancel_block_unpublish', 'user_cancel_reassign'], TRUE)) {
+      return;
+    }
+    foreach ($this->ideasOf($account) as $idea) {
+      $method === 'user_cancel_reassign' ? $idea->setOwnerId(0) : $idea->setUnpublished();
+      $idea->save();
+    }
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_predelete() for user entities.
+   *
+   * This runs in the transaction of the deletion. The account is locked first,
+   * as in voting, or a vote of this account on an own idea could deadlock.
+   */
+  #[Hook('user_predelete')]
+  public function userPredelete(UserInterface $account): void {
+    $this->voting->lockAccount((int) $account->id());
+    $this->entityTypeManager->getStorage('idea')->delete($this->ideasOf($account));
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_delete() for user entities.
+   *
+   * Not in predelete: only when the row of the account is gone can no other
+   * request add a vote any more.
+   *
+   * @see \Drupal\ideas\IdeaVoting::vote()
+   */
+  #[Hook('user_delete')]
+  public function userDelete(UserInterface $account): void {
+    $this->voting->deleteVotesOfUser((int) $account->id());
+  }
+
+  /**
+   * Loads all ideas of an account.
+   *
+   * @return \Drupal\ideas\Entity\Idea[]
+   *   The ideas, hidden and merged ones included.
+   */
+  private function ideasOf(UserInterface $account): array {
+    $storage = $this->entityTypeManager->getStorage('idea');
+    $ids = $storage->getQuery()->accessCheck(FALSE)->condition('uid', $account->id())->execute();
+    /** @var \Drupal\ideas\Entity\Idea[] */
+    return $storage->loadMultiple($ids);
   }
 
 }
