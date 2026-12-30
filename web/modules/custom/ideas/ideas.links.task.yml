@@ -1,0 +1,8 @@
+entity.idea.canonical:
+  title: 'View'
+  route_name: entity.idea.canonical
+  base_route: entity.idea.canonical
+entity.idea.edit_form:
+  title: 'Edit'
+  route_name: entity.idea.edit_form
+  base_route: entity.idea.canonical
