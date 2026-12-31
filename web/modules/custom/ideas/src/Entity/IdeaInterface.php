@@ -40,6 +40,20 @@ interface IdeaInterface extends ContentEntityInterface, EntityChangedInterface, 
   public static function allowedStatuses(): array;
 
   /**
+   * Parses a raw status query parameter into an unambiguous filter descriptor.
+   *
+   * @param string|null $raw
+   *   Raw status query value.
+   *
+   * @return array{active: bool, status: ?string}
+   *   Filter descriptor:
+   *   - active FALSE, status NULL: no filter (show all statuses).
+   *   - active TRUE, status string: valid normalized status machine name.
+   *   - active TRUE, status NULL: unrecognized status (show empty list).
+   */
+  public static function parseStatusFilter(?string $raw): array;
+
+  /**
    * Gets the idea title.
    */
   public function getTitle(): string;

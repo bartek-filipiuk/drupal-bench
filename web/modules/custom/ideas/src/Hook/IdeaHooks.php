@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Drupal\ideas\Hook;
 
 use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\ideas\Service\IdeaVoteManager;
 use Drupal\jsonapi\JsonApiFilter;
 
 /**
@@ -18,9 +22,18 @@ use Drupal\jsonapi\JsonApiFilter;
  */
 class IdeaHooks {
 
+  /**
+   * Chunk size for reassigning authored ideas when a user is deleted.
+   */
+  private const int AUTHOR_REASSIGN_CHUNK_SIZE = 200;
+
   public function __construct(
     private readonly AccountInterface $currentUser,
     private readonly RendererInterface $renderer,
+    private readonly IdeaVoteManager $voteManager,
+    private readonly Connection $database,
+    private readonly EntityTypeManagerInterface $entityTypeManager,
+    private readonly CacheTagsInvalidatorInterface $cacheTagsInvalidator,
   ) {}
 
   /**
@@ -112,6 +125,69 @@ class IdeaHooks {
       if (!$can_view_published) {
         $query->condition("{$alias}.uid", (int) $account->id());
       }
+    }
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_delete() for 'user'.
+   */
+  #[Hook('user_delete')]
+  public function userDelete(AccountInterface $account): void {
+    $uid = (int) $account->id();
+    if ($uid <= 0) {
+      return;
+    }
+
+    $this->voteManager->removeVotesForUser($uid);
+
+    // Reassign authored ideas to uid = 0 so community ideas are preserved
+    // without leaving dangling owner references.
+    $transaction = $this->database->startTransaction();
+    try {
+      $authored_ids = array_map(
+        'intval',
+        $this->database->select('idea', 'i')
+          ->fields('i', ['id'])
+          ->condition('i.uid', $uid)
+          ->orderBy('i.id', 'ASC')
+          ->execute()
+          ->fetchCol(),
+      );
+
+      if ($authored_ids === []) {
+        $transaction->commitOrRelease();
+        unset($transaction);
+        return;
+      }
+
+      foreach (array_chunk($authored_ids, self::AUTHOR_REASSIGN_CHUNK_SIZE) as $id_chunk) {
+        $this->database->update('idea')
+          ->fields(['uid' => 0])
+          ->condition('id', $id_chunk, 'IN')
+          ->execute();
+      }
+
+      $this->database->transactionManager()->addPostTransactionCallback(
+        function (bool $success) use ($authored_ids): void {
+          if (!$success) {
+            return;
+          }
+          $this->entityTypeManager->getStorage('idea')->resetCache($authored_ids);
+          $tags = ['idea_list'];
+          foreach ($authored_ids as $id) {
+            $tags[] = 'idea:' . $id;
+          }
+          $this->cacheTagsInvalidator->invalidateTags($tags);
+        }
+      );
+
+      $transaction->commitOrRelease();
+      unset($transaction);
+    }
+    catch (\Throwable $e) {
+      $transaction->rollBack();
+      unset($transaction);
+      throw $e;
     }
   }
 

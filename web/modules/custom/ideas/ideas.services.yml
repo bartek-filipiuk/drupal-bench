@@ -5,6 +5,13 @@ services:
 
   cache_context.user.idea_list_access:
     class: Drupal\ideas\Cache\Context\IdeaListAccessCacheContext
-    arguments: ['@current_user', '@user_permissions_hash_generator']
     tags:
       - { name: cache.context }
+
+  ideas.vote_manager:
+    class: Drupal\ideas\Service\IdeaVoteManager
+  Drupal\ideas\Service\IdeaVoteManager: '@ideas.vote_manager'
+
+  ideas.merge_manager:
+    class: Drupal\ideas\Service\IdeaMergeManager
+  Drupal\ideas\Service\IdeaMergeManager: '@ideas.merge_manager'

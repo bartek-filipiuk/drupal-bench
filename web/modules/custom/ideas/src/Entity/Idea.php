@@ -62,6 +62,26 @@ class Idea extends ContentEntityBase implements IdeaInterface {
   /**
    * {@inheritdoc}
    */
+  public static function parseStatusFilter(?string $raw): array {
+    if ($raw === NULL) {
+      return ['active' => FALSE, 'status' => NULL];
+    }
+
+    $normalized = strtolower(trim($raw));
+    if ($normalized === '') {
+      return ['active' => FALSE, 'status' => NULL];
+    }
+
+    if (array_key_exists($normalized, self::STATUS_LABELS)) {
+      return ['active' => TRUE, 'status' => $normalized];
+    }
+
+    return ['active' => TRUE, 'status' => NULL];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array {
     $fields = parent::baseFieldDefinitions($entity_type);
     $fields += static::ownerBaseFieldDefinitions($entity_type);
