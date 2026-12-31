@@ -37,6 +37,38 @@ class IdeaHooks {
   ) {}
 
   /**
+   * Implements hook_theme().
+   */
+  #[Hook('theme')]
+  public function theme(): array {
+    return [
+      'ideas_board' => [
+        'variables' => [
+          'items' => [],
+          'filters' => [],
+          'can_create' => FALSE,
+          'add_url' => NULL,
+          'pager' => NULL,
+        ],
+      ],
+      'idea_detail' => [
+        'variables' => [
+          'idea_id' => 0,
+          'description' => '',
+          'status_key' => '',
+          'status_label' => '',
+          'is_published' => TRUE,
+          'vote_count' => 0,
+          'vote_form' => NULL,
+          'edit_link' => NULL,
+          'merge_url' => NULL,
+          'board_url' => NULL,
+        ],
+      ],
+    ];
+  }
+
+  /**
    * Implements hook_jsonapi_ENTITY_TYPE_filter_access() for 'idea'.
    */
   #[Hook('jsonapi_idea_filter_access')]

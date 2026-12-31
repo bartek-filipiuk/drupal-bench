@@ -1,0 +1,64 @@
+{#
+/**
+ * @file
+ * Default theme implementation for an individual Idea page.
+ *
+ * The page <h1> is rendered by Drupal's page title block from _title_callback;
+ * this template intentionally does not emit a duplicate <h1>.
+ *
+ * Available variables:
+ * - idea_id: Integer idea ID.
+ * - description: Plain-text idea description.
+ * - status_key: Status machine name (open, planned, done, declined).
+ * - status_label: Human-readable status label.
+ * - is_published: Boolean indicating whether the idea is published.
+ * - vote_count: Integer vote count.
+ * - vote_form: Vote form render array (or lazy builder) or null.
+ * - edit_link: Edit link render array (or lazy builder) or null.
+ * - merge_url: URL string to /ideas/{id}/merge or null.
+ * - board_url: URL string to /ideas or null.
+ */
+#}
+<article class="ideas-detail">
+  <div class="ideas-detail-meta">
+    <span class="ideas-status ideas-status--{{ status_key }}">{{ status_label }}</span>
+    {% if not is_published %}
+      <span class="ideas-status ideas-status--unpublished">{{ 'Unpublished'|t }}</span>
+    {% endif %}
+
+    {% if edit_link or merge_url %}
+      <div class="ideas-detail-actions">
+        {% if edit_link %}
+          {{ edit_link }}
+        {% endif %}
+        {% if merge_url %}
+          <a href="{{ merge_url }}" class="ideas-action-link">{{ 'Merge'|t }}</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="ideas-detail-layout">
+    <aside class="ideas-detail-vote-panel" aria-label="{{ 'Voting'|t }}">
+      <div class="ideas-vote-chip ideas-vote-chip--large">
+        <span class="ideas-vote-count" data-idea-votes="{{ idea_id }}">{{ vote_count }}</span>
+        <span class="ideas-vote-label">{{ 'votes'|t }}</span>
+      </div>
+      {% if vote_form %}
+        <div class="ideas-vote-form-wrap">
+          {{ vote_form }}
+        </div>
+      {% endif %}
+    </aside>
+
+    <div class="ideas-detail-body">
+      <div class="ideas-detail-description">{{ description }}</div>
+    </div>
+  </div>
+
+  {% if board_url %}
+    <nav class="ideas-detail-footer" aria-label="{{ 'Ideas navigation'|t }}">
+      <a href="{{ board_url }}" class="ideas-back-link">&larr; {{ 'All ideas'|t }}</a>
+    </nav>
+  {% endif %}
+</article>

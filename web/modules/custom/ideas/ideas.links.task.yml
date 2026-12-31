@@ -1,0 +1,17 @@
+entity.idea.canonical:
+  route_name: entity.idea.canonical
+  base_route: entity.idea.canonical
+  title: 'View'
+  weight: 0
+
+entity.idea.edit_form:
+  route_name: entity.idea.edit_form
+  base_route: entity.idea.canonical
+  title: 'Edit'
+  weight: 10
+
+entity.idea.merge_form:
+  route_name: entity.idea.merge_form
+  base_route: entity.idea.canonical
+  title: 'Merge'
+  weight: 20

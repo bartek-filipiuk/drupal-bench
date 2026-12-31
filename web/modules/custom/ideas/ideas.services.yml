@@ -15,3 +15,9 @@ services:
   ideas.merge_manager:
     class: Drupal\ideas\Service\IdeaMergeManager
   Drupal\ideas\Service\IdeaMergeManager: '@ideas.merge_manager'
+
+  ideas.lazy_builder:
+    class: Drupal\ideas\IdeaLazyBuilder
+
+  ideas.access_exception_subscriber:
+    class: Drupal\ideas\EventSubscriber\IdeaAccessExceptionSubscriber

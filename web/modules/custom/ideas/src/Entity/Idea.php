@@ -12,7 +12,10 @@ use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\ideas\Form\IdeaForm;
 use Drupal\ideas\IdeaAccessControlHandler;
+use Drupal\ideas\IdeaListBuilder;
+use Drupal\ideas\IdeaStorage;
 use Drupal\ideas\IdeaStorageSchema;
 use Drupal\user\EntityOwnerTrait;
 
@@ -33,8 +36,21 @@ use Drupal\user\EntityOwnerTrait;
     'published' => 'published',
   ],
   handlers: [
+    'storage' => IdeaStorage::class,
     'storage_schema' => IdeaStorageSchema::class,
     'access' => IdeaAccessControlHandler::class,
+    'list_builder' => IdeaListBuilder::class,
+    'form' => [
+      'add' => IdeaForm::class,
+      'edit' => IdeaForm::class,
+      'default' => IdeaForm::class,
+    ],
+  ],
+  links: [
+    'canonical' => '/ideas/{idea}',
+    'add-form' => '/ideas/add',
+    'edit-form' => '/ideas/{idea}/edit',
+    'collection' => '/admin/content/ideas',
   ],
   admin_permission: 'administer ideas',
   base_table: 'idea',
@@ -51,6 +67,60 @@ class Idea extends ContentEntityBase implements IdeaInterface {
   use EntityChangedTrait;
   use EntityOwnerTrait;
   use EntityPublishedTrait;
+
+  /**
+   * Whether vote_count was explicitly modified on this loaded entity instance.
+   */
+  private bool $voteCountExplicitlyChanged = FALSE;
+
+  /**
+   * Whether merged_into was explicitly modified on this loaded entity instance.
+   */
+  private bool $mergedIntoExplicitlyChanged = FALSE;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function onChange($name): void {
+    parent::onChange($name);
+    if ($name === 'vote_count') {
+      $this->voteCountExplicitlyChanged = TRUE;
+    }
+    elseif ($name === 'merged_into') {
+      $this->mergedIntoExplicitlyChanged = TRUE;
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
+    parent::postSave($storage, $update);
+    $this->voteCountExplicitlyChanged = FALSE;
+    $this->mergedIntoExplicitlyChanged = FALSE;
+  }
+
+  /**
+   * Returns whether vote_count was explicitly mutated since load/save.
+   */
+  public function isVoteCountExplicitlyChanged(): bool {
+    return $this->voteCountExplicitlyChanged;
+  }
+
+  /**
+   * Returns whether merged_into was explicitly mutated since load/save.
+   */
+  public function isMergedIntoExplicitlyChanged(): bool {
+    return $this->mergedIntoExplicitlyChanged;
+  }
+
+  /**
+   * Refreshes vote_count from the locked DB row without marking it dirty.
+   */
+  public function refreshVoteCountFromStorage(int $count): void {
+    $this->set('vote_count', $count);
+    $this->voteCountExplicitlyChanged = FALSE;
+  }
 
   /**
    * {@inheritdoc}

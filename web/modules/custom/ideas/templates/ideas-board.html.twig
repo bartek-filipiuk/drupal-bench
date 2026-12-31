@@ -1,0 +1,59 @@
+{#
+/**
+ * @file
+ * Default theme implementation for the public Ideas board.
+ *
+ * Available variables:
+ * - items: Array of idea summaries (id, title, url, status_key, status_label, vote_count).
+ * - filters: Array of filter descriptors (key, label, url, active).
+ * - can_create: Boolean indicating whether the visitor can create an idea.
+ * - add_url: URL string to /ideas/add or null.
+ * - pager: Pager render array or null.
+ */
+#}
+<section class="ideas-board">
+  <div class="ideas-toolbar">
+    <nav class="ideas-filters" aria-label="{{ 'Filter ideas by status'|t }}">
+      {% for filter in filters %}
+        <a
+          href="{{ filter.url }}"
+          class="ideas-filter-pill{% if filter.active %} is-active{% endif %}"
+          {% if filter.active %}aria-current="page"{% endif %}
+        >{{ filter.label }}</a>
+      {% endfor %}
+    </nav>
+
+    {% if can_create and add_url %}
+      <a href="{{ add_url }}" class="ideas-add-button">{{ 'Add idea'|t }}</a>
+    {% endif %}
+  </div>
+
+  {% if items is not empty %}
+    <ol class="ideas-list">
+      {% for item in items %}
+        <li class="ideas-row">
+          <div class="ideas-vote-chip">
+            <span class="ideas-vote-count" data-idea-votes="{{ item.id }}">{{ item.vote_count }}</span>
+            <span class="ideas-vote-label">{{ 'votes'|t }}</span>
+          </div>
+          <div class="ideas-row-body">
+            <a href="{{ item.url }}" class="ideas-row-title">{{ item.title }}</a>
+            <div class="ideas-row-meta">
+              <span class="ideas-status ideas-status--{{ item.status_key }}">{{ item.status_label }}</span>
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <div class="ideas-empty">
+      <p>{{ 'No ideas match this view yet.'|t }}</p>
+    </div>
+  {% endif %}
+
+  {% if pager %}
+    <div class="ideas-pager">
+      {{ pager }}
+    </div>
+  {% endif %}
+</section>
