@@ -2,6 +2,8 @@
 
 A plain Drupal 11.5 site for our own modules. Standard profile, no contrib modules, no real data here.
 
+Three coding agents wrote the same module on this site: see [COMPARISON.md](COMPARISON.md) for the results and the branches.
+
 ```bash
 composer install    # only when vendor/ is missing
 ./install.sh        # a fresh site; admin / admin
