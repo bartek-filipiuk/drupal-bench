@@ -1,0 +1,7 @@
+services:
+  Drupal\ideas\IdeaStorage:
+    arguments: ['@database', '@cache_tags.invalidator']
+  Drupal\ideas\IdeaConverter:
+    arguments: ['@Drupal\ideas\IdeaStorage']
+    tags:
+      - { name: paramconverter }
