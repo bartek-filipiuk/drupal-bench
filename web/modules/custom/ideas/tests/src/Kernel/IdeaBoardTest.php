@@ -9,6 +9,8 @@ use Drupal\Core\Cache\CacheTagsChecksumInterface;
 use Drupal\Core\Cache\DatabaseCacheTagsChecksum;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
+use Drupal\Core\Http\Exception\CacheableNotFoundHttpException;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\ideas\Controller\IdeaController;
 use Drupal\ideas\Form\IdeaForm;
 use Drupal\ideas\Form\MergeForm;
@@ -19,6 +21,7 @@ use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Tests the ideas lifecycle with real Drupal accounts and storage.
@@ -134,10 +137,96 @@ final class IdeaBoardTest extends KernelTestBase {
     $merge = (new FormState())->setValues(['target' => [$target]]);
     $builder->submitForm(MergeForm::class, $merge, (string) $id);
     $this->assertArrayHasKey('target', $merge->getErrors());
-    $edit = (new FormState())->setValues($values + ['status' => ['planned']]);
+    $edit = (new FormState())->setValues($values + ['status' => ['planned'], 'version' => '1']);
     $builder->submitForm(IdeaForm::class, $edit, (string) $id);
     $this->assertArrayHasKey('status', $edit->getErrors());
     $this->assertSame('open', $this->board->load($id, 'edit')->status);
+  }
+
+  /**
+   * Checks write grants independently of viewing, ownership and moderation.
+   */
+  public function testPermissions(): void {
+    $id = $this->board->save(['title' => 'A', 'description' => 'B']);
+    $this->author->set('roles', [$this->createRole(['view ideas'])])->save();
+    $this->assertFalse($this->board->canCreate());
+    $this->assertSame($id, (int) $this->board->load($id, 'edit')->id);
+
+    $this->createRole(['view ideas', 'create ideas', 'vote on ideas', 'administer ideas'], 'anonymous');
+    $this->setCurrentUser(new AnonymousUserSession());
+    $this->assertFalse($this->board->canModerate());
+    $this->assertFalse($this->board->canCreate());
+    $this->assertFalse($this->board->canVote($this->board->load($id)));
+
+    $this->setCurrentUser($this->moderator);
+    $this->assertFalse($this->board->canCreate());
+    $this->assertFalse($this->board->canVote($this->board->load($id, 'edit')));
+    foreach (['view ideas', 'administer ideas'] as $access) {
+      $this->setCurrentUser($this->createUser([$access, 'create ideas']));
+      $this->assertTrue($this->board->canCreate());
+      $this->assertFalse($this->board->canVote($this->board->load($id)));
+      $this->setCurrentUser($this->createUser([$access, 'vote on ideas']));
+      $this->assertFalse($this->board->canCreate());
+      $this->assertTrue($this->board->canVote($this->board->load($id)));
+    }
+
+    $this->setCurrentUser($this->createUser(['create ideas']));
+    $this->assertFalse($this->board->canCreate());
+    $this->setCurrentUser($this->createUser(['vote on ideas']));
+    $this->expectException(CacheableNotFoundHttpException::class);
+    $this->board->vote($id, TRUE);
+  }
+
+  /**
+   * Retries share a result but different forms and authors remain independent.
+   */
+  public function testCreateRetry(): void {
+    $builder = $this->container->get('form_builder');
+    $values = ['title' => 'A', 'description' => 'B'];
+    $input = $values + ['form_build_id' => $builder->getForm(IdeaForm::class)['#build_id']];
+    for ($i = 0; $i < 2; $i++) {
+      $state = (new FormState())->setValues($input);
+      $builder->submitForm(IdeaForm::class, $state);
+      $this->assertSame([], $state->getErrors());
+    }
+    $ideas = $this->board->listing();
+    $this->assertCount(1, $ideas);
+    $id = (int) $ideas[0]->id;
+    $this->assertSame($id, $this->board->save($input));
+    $this->assertNotSame($id, $this->board->save(['title' => 'C'] + $input));
+    $fresh = $values + ['form_build_id' => $builder->getForm(IdeaForm::class)['#build_id']];
+    $this->assertNotSame($id, $this->board->save($fresh));
+    $this->setCurrentUser($this->createUser(['view ideas', 'create ideas']));
+    $this->assertNotSame($id, $this->board->save($input));
+
+    $this->setCurrentUser($this->moderator);
+    $this->board->save($values + ['version' => 1, 'published' => 0, 'status' => 'open'], $id);
+    $this->setCurrentUser($this->author);
+    $this->expectException(CacheableNotFoundHttpException::class);
+    $this->board->save($input);
+  }
+
+  /**
+   * An outdated moderation form must not silently republish an idea.
+   */
+  public function testStaleModeration(): void {
+    $values = ['title' => 'A', 'description' => 'B', 'status' => 'open'];
+    $id = $this->board->save($values);
+    $this->setCurrentUser($this->moderator);
+    $builder = $this->container->get('form_builder');
+    $values['version'] = $builder->getForm(IdeaForm::class, (string) $id)['version']['#value'];
+    $edit = (new FormState())->setValues($values + ['published' => NULL]);
+    $builder->submitForm(IdeaForm::class, $edit, (string) $id);
+    $this->assertSame([], $edit->getErrors());
+    $this->setCurrentUser($this->createUser(['administer ideas']));
+    $stale = $values + ['published' => 1];
+    $state = (new FormState())->setValues($stale);
+    $builder->submitForm(IdeaForm::class, $state, (string) $id);
+    $this->assertNotEmpty($state->getErrors());
+    $this->assertSame(0, (int) $this->board->load($id)->published);
+    // A concurrent edit can also land between validation and submission.
+    $this->expectException(ConflictHttpException::class);
+    $this->board->save($stale, $id);
   }
 
   /**
@@ -146,7 +235,7 @@ final class IdeaBoardTest extends KernelTestBase {
   public function testEditing(): void {
     $id = $this->board->save(['title' => 'A', 'description' => 'B']);
     $changes = ['title' => 'Łódź', 'description' => '<script>', 'status' => 'done', 'published' => 0];
-    $this->board->save($changes, $id);
+    $this->board->save($changes + ['version' => 1], $id);
     $idea = $this->board->load($id);
     $this->assertSame('open', $idea->status);
     $this->assertSame('<script>', $idea->description);
@@ -156,11 +245,11 @@ final class IdeaBoardTest extends KernelTestBase {
     $this->assertFalse($this->board->canVote($idea));
     $this->setCurrentUser($this->moderator);
     $this->assertFalse($this->board->canVote($idea));
-    $this->board->save($changes, $id);
+    $this->board->save($changes + ['version' => $idea->version], $id);
     $this->assertSame('done', $this->board->load($id)->status);
     $this->assertSame([], $this->board->listing());
     $this->setCurrentUser($this->author);
-    $this->expectException(CacheableAccessDeniedHttpException::class);
+    $this->expectException(CacheableNotFoundHttpException::class);
     $this->board->save($changes, $id);
   }
 
@@ -188,12 +277,12 @@ final class IdeaBoardTest extends KernelTestBase {
     $this->assertSame(0, $this->board->countVotes($first));
     $this->setCurrentUser($this->moderator);
     $values = ['title' => 'A', 'description' => 'B', 'published' => 1];
-    $this->board->save($values + ['status' => 'planned'], $first);
+    $this->board->save($values + ['status' => 'planned', 'version' => 1], $first);
     $this->setCurrentUser($this->author);
     $this->board->vote($first, TRUE);
     $this->setCurrentUser($this->moderator);
     foreach (['done', 'declined'] as $status) {
-      $this->board->save($values + ['status' => $status], $first);
+      $this->board->save($values + ['status' => $status, 'version' => $this->board->load($first)->version], $first);
       $this->setCurrentUser($this->author);
       $this->assertFalse($this->board->canVote($this->board->load($first)));
       $this->assertFalse($this->board->canEdit($this->board->load($first)));
@@ -233,10 +322,26 @@ final class IdeaBoardTest extends KernelTestBase {
     $this->assertSame($c, (int) $this->board->load($a, 'view', $cache)->id);
     $this->assertContains("idea:$c", $cache->getCacheTags());
     $this->setCurrentUser($this->moderator);
-    $this->board->save(['title' => 'Secret', 'description' => 'Text', 'status' => 'open', 'published' => 0], $c);
+    $this->board->save([
+      'title' => 'Secret',
+      'description' => 'Text',
+      'status' => 'open',
+      'published' => 0,
+      'version' => 1,
+    ], $c);
     $this->setCurrentUser($other);
-    $this->expectException(CacheableAccessDeniedHttpException::class);
-    $this->board->load($a);
+    foreach ([$a, $c, $c + 1] as $id) {
+      try {
+        $this->board->load($id);
+        $this->fail("Idea $id should not be visible.");
+      }
+      catch (CacheableNotFoundHttpException $e) {
+        $this->assertContains("idea:$id", $e->getCacheTags());
+        if ($id === $a) {
+          $this->assertContains("idea:$c", $e->getCacheTags());
+        }
+      }
+    }
   }
 
   /**

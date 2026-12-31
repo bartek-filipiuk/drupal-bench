@@ -18,6 +18,8 @@ function ideas_schema(): array {
       'fields' => [
         'id' => ['type' => 'serial'] + $id,
         'uid' => $id,
+        'submission' => ['type' => 'varchar_ascii', 'length' => 64],
+        'version' => $id + ['default' => 1],
         'title' => ['type' => 'varchar', 'length' => 255, 'not null' => TRUE],
         'description' => ['type' => 'text', 'size' => 'big', 'not null' => TRUE],
         'created' => ['type' => 'int', 'size' => 'big', 'not null' => TRUE],
@@ -26,6 +28,7 @@ function ideas_schema(): array {
         'merged_into' => $id + ['default' => 0],
       ],
       'primary key' => ['id'],
+      'unique keys' => ['submission' => ['submission']],
       'indexes' => [
         'board' => ['published', 'merged_into', 'status'],
       ],

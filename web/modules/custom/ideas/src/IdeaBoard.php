@@ -9,12 +9,14 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\CacheTagsChecksumInterface;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\IntegrityConstraintViolationException;
 use Drupal\Core\Database\Query\PagerSelectExtender;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\Http\Exception\CacheableNotFoundHttpException;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Stores ideas and private votes for the current account.
@@ -88,11 +90,11 @@ final class IdeaBoard {
       }
       $idea = $this->database->select('ideas', 'i')->fields('i')
         ->condition('id', $id)->execute()->fetchObject();
-      if (!$idea) {
+      $visible = $idea && ($this->canModerate() || ($idea->published && $this->account->hasPermission('view ideas')));
+      if (!$visible) {
         throw new CacheableNotFoundHttpException($cache);
       }
-      $visible = $this->canModerate() || ($idea->published && $this->account->hasPermission('view ideas'));
-      if (!$visible || ($operation !== 'view' && $idea->merged_into)) {
+      if ($operation !== 'view' && $idea->merged_into) {
         throw new CacheableAccessDeniedHttpException($cache);
       }
       $id = (int) $idea->merged_into;
@@ -143,9 +145,26 @@ final class IdeaBoard {
       if (!$this->canCreate()) {
         throw new AccessDeniedHttpException();
       }
-      $fields['uid'] = $this->account->id();
+      $fields['uid'] = (int) $this->account->id();
+      if (isset($values['form_build_id'])) {
+        $fields['submission'] = hash('sha256', serialize([$values['form_build_id'], $fields]));
+      }
       $fields['created'] = $this->time->getRequestTime();
-      $id = (int) $this->database->insert('ideas')->fields($fields)->execute();
+      try {
+        $id = (int) $this->database->insert('ideas')->fields($fields)->execute();
+      }
+      catch (IntegrityConstraintViolationException $e) {
+        if (!isset($fields['submission'])) {
+          throw $e;
+        }
+        $id = $this->database->select('ideas', 'i')->fields('i', ['id'])
+          ->condition('uid', $fields['uid'])->condition('submission', $fields['submission'])
+          ->execute()->fetchField();
+        if (!$id) {
+          throw $e;
+        }
+        return (int) $this->load((int) $id)->id;
+      }
       $this->invalidate([$id]);
       return $id;
     }
@@ -153,8 +172,13 @@ final class IdeaBoard {
       $fields['status'] = $values['status'];
       $fields['published'] = (int) $values['published'];
     }
-    $this->change([$id], 'edit', function () use ($id, $fields) {
-      $this->database->update('ideas')->fields($fields)->condition('id', $id)->execute();
+    $this->change([$id], 'edit', function () use ($id, $fields, $values) {
+      $updated = $this->database->update('ideas')->fields($fields)
+        ->expression('version', 'version + 1')
+        ->condition('id', $id)->condition('version', $values['version'] ?? 0)->execute();
+      if (!$updated) {
+        throw new ConflictHttpException('This idea has changed. Reload the page before saving.');
+      }
     });
     return $id;
   }

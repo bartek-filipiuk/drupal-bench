@@ -33,6 +33,7 @@ final class IdeaForm extends FormBase {
     if ($id !== NULL) {
       $form_state->set('id', (int) $id);
       $idea = $this->board->load((int) $id, 'edit');
+      $form['version'] = ['#type' => 'hidden', '#default_value' => (string) $idea->version];
       $form['#cache']['tags'][] = "idea:$id";
     }
     $form['#cache']['contexts'] = ['user', 'user.permissions'];
@@ -75,6 +76,15 @@ final class IdeaForm extends FormBase {
    * {@inheritdoc}
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
+    $input = $form_state->getUserInput();
+    if (isset($form['version'])) {
+      if (($input['version'] ?? NULL) !== $form['version']['#default_value']) {
+        $form_state->setErrorByName('title', $this->t('This idea has changed. Reload the page before saving.'));
+      }
+    }
+    elseif (!is_string($input['form_build_id'] ?? NULL) || $input['form_build_id'] === '') {
+      $form_state->setErrorByName('title', $this->t('Reload the form and try again.'));
+    }
     if (is_array($form_state->getValue('status'))) {
       $form_state->setErrorByName('status', $this->t('Select one status.'));
     }
@@ -84,7 +94,10 @@ final class IdeaForm extends FormBase {
    * {@inheritdoc}
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
-    $id = $this->board->save($form_state->getValues(), $form_state->get('id'));
+    $values = $form_state->getValues();
+    // Drupal may have generated a new build ID while processing this POST.
+    $values['form_build_id'] = $form_state->getUserInput()['form_build_id'] ?? NULL;
+    $id = $this->board->save($values, $form_state->get('id'));
     $form_state->setRedirect('ideas.view', ['id' => $id]);
   }
 
