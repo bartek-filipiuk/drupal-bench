@@ -1,0 +1,39 @@
+<?php
+
+/**
+ * @file
+ * Defines storage for the ideas board.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function ideas_schema(): array {
+  $id = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  $schema['ideas'] = [
+    'description' => 'Ideas, including the original addresses of merged ideas.',
+    'fields' => [
+      'id' => ['type' => 'serial', 'unsigned' => TRUE, 'not null' => TRUE],
+      'uid' => $id,
+      'title' => ['type' => 'varchar', 'length' => 255, 'not null' => TRUE],
+      'description' => ['type' => 'text', 'size' => 'big', 'not null' => TRUE],
+      'status' => ['type' => 'varchar_ascii', 'length' => 16, 'not null' => TRUE, 'default' => 'open'],
+      'published' => ['type' => 'int', 'size' => 'tiny', 'not null' => TRUE, 'default' => 1],
+      'merged_into' => ['type' => 'int', 'unsigned' => TRUE],
+    ],
+    'primary key' => ['id'],
+    'indexes' => [
+      'board' => ['published', 'merged_into', 'status'],
+    ],
+  ];
+  $schema['ideas_vote'] = [
+    'description' => 'Private votes, one per account and idea.',
+    'fields' => [
+      'idea_id' => $id,
+      'uid' => $id,
+    ],
+    'primary key' => ['idea_id', 'uid'],
+    'indexes' => ['voter' => ['uid']],
+  ];
+  return $schema;
+}

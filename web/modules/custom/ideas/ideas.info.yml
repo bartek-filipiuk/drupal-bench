@@ -1,0 +1,6 @@
+name: Ideas
+type: module
+description: 'A moderated board for submitting and voting on product ideas.'
+core_version_requirement: ^11.5
+dependencies:
+  - drupal:user

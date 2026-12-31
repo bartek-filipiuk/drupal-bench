@@ -1,0 +1,54 @@
+ideas.board:
+  path: '/ideas'
+  defaults:
+    _title: 'Ideas'
+    _controller: '\Drupal\ideas\Controller\IdeaController::board'
+  requirements:
+    _permission: 'view ideas+administer ideas'
+
+ideas.add:
+  path: '/ideas/add'
+  defaults:
+    _title: 'Add idea'
+    _form: '\Drupal\ideas\Form\IdeaForm'
+  requirements:
+    _permission: 'create ideas'
+
+ideas.view:
+  path: '/ideas/{idea}'
+  defaults:
+    _controller: '\Drupal\ideas\Controller\IdeaController::view'
+  requirements:
+    idea: '[1-9][0-9]*'
+    _custom_access: '\Drupal\ideas\Controller\IdeaController::access'
+  options:
+    parameters:
+      idea:
+        type: ideas
+
+ideas.edit:
+  path: '/ideas/{idea}/edit'
+  defaults:
+    _title: 'Edit idea'
+    _form: '\Drupal\ideas\Form\IdeaForm'
+  requirements:
+    idea: '[1-9][0-9]*'
+    _custom_access: '\Drupal\ideas\Form\IdeaForm::access'
+  options:
+    parameters:
+      idea:
+        type: ideas
+
+ideas.merge:
+  path: '/ideas/{idea}/merge'
+  defaults:
+    _title: 'Merge ideas'
+    _form: '\Drupal\ideas\Form\MergeForm'
+  requirements:
+    idea: '[1-9][0-9]*'
+    _permission: 'administer ideas'
+    _custom_access: '\Drupal\ideas\Form\MergeForm::access'
+  options:
+    parameters:
+      idea:
+        type: ideas
