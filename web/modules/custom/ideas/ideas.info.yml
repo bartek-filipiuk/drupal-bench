@@ -1,0 +1,6 @@
+name: Ideas
+type: module
+description: 'Collects product ideas and ranks them by private votes.'
+core_version_requirement: ^11.5
+dependencies:
+  - drupal:user

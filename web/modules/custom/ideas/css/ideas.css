@@ -1,0 +1,23 @@
+/**
+ * @file
+ * Keep idea navigation and submissions readable on narrow screens.
+ */
+
+ul.ideas-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ideas-links [aria-current] {
+  font-weight: bold;
+  border-block-end: 0.15em solid currentColor;
+}
+
+.ideas-board td:first-child,
+.ideas-text {
+  overflow-wrap: anywhere;
+}
