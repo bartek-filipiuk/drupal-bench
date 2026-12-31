@@ -1,0 +1,38 @@
+<?php
+
+/**
+ * @file
+ * Install functions for the Ideas module.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ *
+ * @return array<string, array<string, mixed>>
+ *   The table definitions.
+ */
+function ideas_schema(): array {
+  // Not an entity: JSON:API would offer it, and who voted for what is private.
+  $schema['idea_vote'] = [
+    'description' => 'One row per person and idea. Only counted, never shown.',
+    'fields' => [
+      'idea_id' => [
+        'description' => 'The {idea}.id that was voted for.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+      'uid' => [
+        'description' => 'The {users}.uid of the voter.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+    ],
+    'primary key' => ['idea_id', 'uid'],
+    'indexes' => ['uid' => ['uid']],
+  ];
+  return $schema;
+}

@@ -1,0 +1,11 @@
+view ideas:
+  title: 'View ideas'
+create ideas:
+  title: 'Create ideas'
+vote on ideas:
+  title: 'Vote on ideas'
+  description: 'Only signed-in users can vote, whatever the anonymous role is given.'
+administer ideas:
+  title: 'Administer ideas'
+  description: 'View and edit every idea, hide ideas, change their status and merge duplicates.'
+  restrict access: true

@@ -1,0 +1,9 @@
+name: Ideas
+type: module
+description: 'Lets users post ideas and vote on them, and lets moderators keep order.'
+package: Custom
+core_version_requirement: ^11.4
+php: 8.4
+dependencies:
+  - drupal:options
+  - drupal:user
