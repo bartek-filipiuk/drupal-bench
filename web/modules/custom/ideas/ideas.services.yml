@@ -1,0 +1,9 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+
+  Drupal\ideas\IdeaVotes: ~
+  Drupal\ideas\IdeaMerger: ~
+  Drupal\ideas\VoteFormBuilder: ~
+  Drupal\ideas\EventSubscriber\HiddenIdeaSubscriber: ~

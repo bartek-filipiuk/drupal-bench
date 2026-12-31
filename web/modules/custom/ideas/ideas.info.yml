@@ -1,0 +1,8 @@
+name: Ideas
+type: module
+description: 'A board where people post ideas and vote on them, and moderators keep order.'
+package: Custom
+core_version_requirement: ^11.5
+dependencies:
+  - drupal:options
+  - drupal:user

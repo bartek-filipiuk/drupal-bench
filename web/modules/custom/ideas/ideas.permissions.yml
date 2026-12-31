@@ -1,0 +1,12 @@
+view ideas:
+  title: 'View ideas'
+create ideas:
+  title: 'Create ideas'
+  description: 'Authors can also edit their own ideas while these are open.'
+vote on ideas:
+  title: 'Vote on ideas'
+  description: 'Only for people with an account: anonymous visitors cannot vote.'
+administer ideas:
+  title: 'Administer ideas'
+  description: 'See, edit, hide and merge all ideas.'
+  restrict access: true

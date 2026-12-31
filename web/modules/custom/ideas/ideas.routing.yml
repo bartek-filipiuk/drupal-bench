@@ -1,0 +1,40 @@
+# The add, view, edit and board routes come from the entity type.
+# @see \Drupal\ideas\Routing\IdeaRouteProvider
+entity.idea.merge_form:
+  path: '/ideas/{idea}/merge'
+  defaults:
+    _form: '\Drupal\ideas\Form\MergeForm'
+    _title: 'Merge idea'
+  requirements:
+    _entity_access: 'idea.merge'
+    idea: '\d+'
+  options:
+    parameters:
+      idea:
+        type: 'entity:idea'
+
+entity.idea.vote_form:
+  path: '/ideas/{idea}/vote'
+  defaults:
+    _form: '\Drupal\ideas\Form\VoteForm'
+    _title: 'Vote'
+  requirements:
+    _entity_access: 'idea.vote'
+    idea: '\d+'
+  options:
+    parameters:
+      idea:
+        type: 'entity:idea'
+
+entity.idea.remove_vote_form:
+  path: '/ideas/{idea}/remove-vote'
+  defaults:
+    _form: '\Drupal\ideas\Form\RemoveVoteForm'
+    _title: 'Remove vote'
+  requirements:
+    _entity_access: 'idea.vote'
+    idea: '\d+'
+  options:
+    parameters:
+      idea:
+        type: 'entity:idea'
