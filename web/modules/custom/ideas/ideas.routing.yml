@@ -1,0 +1,46 @@
+ideas.board:
+  path: '/ideas'
+  defaults:
+    _controller: '\Drupal\ideas\Controller\IdeasController::board'
+    _title: 'Ideas'
+  requirements:
+    _permission: 'view ideas+administer ideas'
+
+entity.idea.add_form:
+  path: '/ideas/add'
+  defaults:
+    _entity_form: 'idea.add'
+    _title: 'Add idea'
+  requirements:
+    _entity_create_access: 'idea'
+
+entity.idea.canonical:
+  path: '/ideas/{idea}'
+  defaults:
+    _controller: '\Drupal\ideas\Controller\IdeasController::view'
+    _title_callback: '\Drupal\Core\Entity\Controller\EntityController::title'
+  requirements:
+    _custom_access: '\Drupal\ideas\Controller\IdeasController::viewAccess'
+    idea: \d+
+
+entity.idea.edit_form:
+  path: '/ideas/{idea}/edit'
+  defaults:
+    _entity_form: 'idea.edit'
+    _title_callback: '\Drupal\Core\Entity\Controller\EntityController::editTitle'
+  requirements:
+    _entity_access: 'idea.update'
+    idea: \d+
+
+entity.idea.merge_form:
+  path: '/ideas/{idea}/merge'
+  defaults:
+    _form: '\Drupal\ideas\Form\MergeForm'
+    _title: 'Merge idea'
+  requirements:
+    _entity_access: 'idea.merge'
+    idea: \d+
+  options:
+    parameters:
+      idea:
+        type: 'entity:idea'
