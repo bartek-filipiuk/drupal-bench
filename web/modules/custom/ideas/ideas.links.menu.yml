@@ -1,0 +1,4 @@
+ideas.board:
+  title: 'Ideas'
+  route_name: ideas.board
+  menu_name: main

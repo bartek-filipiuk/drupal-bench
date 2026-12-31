@@ -1,0 +1,10 @@
+view ideas:
+  title: 'View ideas'
+create ideas:
+  title: 'Create ideas'
+vote on ideas:
+  title: 'Vote on ideas'
+administer ideas:
+  title: 'Administer ideas'
+  description: 'Edit, hide and merge all ideas, and set their status.'
+  restrict access: true
