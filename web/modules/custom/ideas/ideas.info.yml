@@ -1,0 +1,8 @@
+name: Ideas
+type: module
+description: 'A board where users post ideas for the product and vote on them.'
+package: Custom
+core_version_requirement: ^11.5
+dependencies:
+  - drupal:options
+  - drupal:user

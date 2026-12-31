@@ -1,0 +1,4 @@
+entity.idea.collection:
+  title: 'Ideas'
+  route_name: entity.idea.collection
+  menu_name: main
