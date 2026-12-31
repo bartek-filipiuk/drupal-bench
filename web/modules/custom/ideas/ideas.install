@@ -1,0 +1,49 @@
+<?php
+
+/**
+ * @file
+ * Schema for ideas and private votes.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function ideas_schema(): array {
+  $id = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  $schema['ideas_idea'] = [
+    'description' => 'Ideas, including the original addresses of merged ideas.',
+    'fields' => [
+      'id' => ['type' => 'serial'] + $id,
+      'uid' => $id,
+      'title' => ['type' => 'varchar', 'length' => 255, 'not null' => TRUE],
+      'description' => ['type' => 'text', 'size' => 'big', 'not null' => TRUE],
+      'status' => [
+        'type' => 'varchar_ascii',
+        'length' => 16,
+        'not null' => TRUE,
+        'default' => 'open',
+      ],
+      'published' => [
+        'type' => 'int',
+        'size' => 'tiny',
+        'not null' => TRUE,
+        'default' => 1,
+      ],
+      'merged_into' => ['not null' => FALSE] + $id,
+    ],
+    'primary key' => ['id'],
+    'indexes' => [
+      'board' => ['merged_into', 'published', 'status'],
+    ],
+  ];
+  $schema['ideas_vote'] = [
+    'description' => 'One row per account and idea. Counts are derived from these rows.',
+    'fields' => [
+      'idea_id' => $id,
+      'uid' => $id,
+    ],
+    'primary key' => ['idea_id', 'uid'],
+    'indexes' => ['voter' => ['uid']],
+  ];
+  return $schema;
+}

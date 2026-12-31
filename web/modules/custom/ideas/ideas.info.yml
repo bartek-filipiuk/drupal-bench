@@ -1,0 +1,6 @@
+name: Ideas
+type: module
+description: 'Provides a public ideas board with voting and moderation.'
+core_version_requirement: ^11.5
+dependencies:
+  - drupal:user
