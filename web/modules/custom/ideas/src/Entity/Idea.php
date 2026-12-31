@@ -50,10 +50,6 @@ use Drupal\user\EntityOwnerTrait;
   ],
   admin_permission: 'administer ideas',
   base_table: 'idea',
-  label_count: [
-    'singular' => '@count idea',
-    'plural' => '@count ideas',
-  ],
 )]
 class Idea extends ContentEntityBase implements EntityChangedInterface, EntityOwnerInterface, EntityPublishedInterface {
 

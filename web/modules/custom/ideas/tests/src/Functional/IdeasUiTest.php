@@ -212,25 +212,6 @@ class IdeasUiTest extends BrowserTestBase {
   }
 
   /**
-   * Hiding and showing an idea reaches visitors who are served from the cache.
-   */
-  public function testHidingReachesThePageCache(): void {
-    $assert = $this->assertSession();
-    $idea = $this->createIdea();
-    $path = 'ideas/' . $idea->id();
-    foreach ([200, 403, 200] as $status) {
-      $status === 200 ? $idea->setPublished() : $idea->setUnpublished();
-      $idea->save();
-      foreach (['MISS', 'HIT'] as $cache) {
-        $this->drupalGet($path);
-        $assert->statusCodeEquals($status);
-        $assert->responseHeaderEquals('X-Drupal-Cache', $cache);
-        $status === 200 ? $assert->responseContains('Dark mode') : $assert->responseNotContains('Dark mode');
-      }
-    }
-  }
-
-  /**
    * A form opened before somebody else's change does not overwrite it.
    */
   public function testStaleForm(): void {
@@ -440,6 +421,10 @@ class IdeasUiTest extends BrowserTestBase {
     $this->assertMergeRefused($path, (string) $like->label(), $both);
     $assert->statusMessageContains('Enter only the number', 'error');
 
+    // MySQL and MariaDB take these two for the same word.
+    $accented = $this->createIdea(['title' => 'Sąd']);
+    $this->assertMergeRefused($path, 'Sad', 'There is no other idea');
+
     // More ideas than the message lists.
     for ($i = 0; $i < 7; $i++) {
       $this->createIdea(['title' => 'Twin']);
@@ -447,7 +432,8 @@ class IdeasUiTest extends BrowserTestBase {
     $this->assertMergeRefused($path, 'Twin', 'Enter only the number');
     $this->assertSame(5, substr_count($assert->elementExists('css', '[aria-label="Error message"]')->getText(), '"Twin ('));
 
-    $ways = [[$dup, (string) $dup->id()], [$like, (string) $like->id()], [$dup, " dup  ({$dup->id()}) "]];
+    $ways = [[$dup, (string) $dup->id()], [$like, (string) $like->id()], [$accented, 'sąd']];
+    $ways[] = [$dup, " dup  ({$dup->id()}) "];
     // As the suggestions write them: with quotes, other spaces, or as they are.
     $matcher = $this->container->get('entity.autocomplete_matcher');
     foreach (['Odd, "quoted"', 'Odd  double   spaces', ' Odd space', 'Odd <b>html</b> &amp; more'] as $title) {

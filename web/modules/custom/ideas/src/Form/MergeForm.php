@@ -106,8 +106,10 @@ class MergeForm extends FormBase {
       $found = array_fill_keys($selection->validateReferenceableEntities([(int) $input]), '');
     }
     else {
+      $titles = array_map(Html::decodeEntities(...), $selection->getReferenceableEntities($input, '=', self::MAX_CHOICES + 1)['idea'] ?? []);
+      // MySQL and MariaDB ignore accents, and a merge cannot be undone.
       $found = $this->findByTitleAndId($input, $selection)
-        + array_map(Html::decodeEntities(...), $selection->getReferenceableEntities($input, '=', self::MAX_CHOICES + 1)['idea'] ?? []);
+        + array_filter($titles, fn (string $title): bool => $this->normalize($title) === $this->normalize($input));
     }
 
     if (!$found) {
@@ -151,11 +153,18 @@ class MergeForm extends FormBase {
       return [];
     }
     $title = (string) $this->entityTypeManager->getStorage('idea')->load($id)?->label();
-    // The suggestions change white space, and put quotes around a title with a
-    // comma or a quote. The case does not matter, as in the search by title.
-    $normalize = static fn (string $text): string => mb_strtolower(trim((string) preg_replace('/\s+/', ' ', str_replace("\n", '', $text))));
-    $expected = $normalize("$title ($id)");
-    return in_array($normalize($input), [$expected, Tags::encode($expected)], TRUE) ? [$id => $title] : [];
+    // The suggestions put quotes around a title with a comma or a quote.
+    $expected = $this->normalize("$title ($id)");
+    return in_array($this->normalize($input), [$expected, Tags::encode($expected)], TRUE) ? [$id => $title] : [];
+  }
+
+  /**
+   * Prepares a title for comparison: white space and case do not matter.
+   *
+   * The suggestions change white space, and the search by title ignores case.
+   */
+  private function normalize(string $text): string {
+    return mb_strtolower(trim((string) preg_replace('/\s+/', ' ', str_replace("\n", '', $text))));
   }
 
   /**

@@ -167,6 +167,9 @@ class IdeasPageCacheTest extends BrowserTestBase {
     $target->setUnpublished()->save();
     $this->assertCachedAnswer($a, 301, $c);
     $this->assertCachedAnswer($c, 403);
+    $target->setPublished()->save();
+    $this->assertCachedPage($c, 3);
+    $target->setUnpublished()->save();
     $hidden = $storage->loadUnchanged($a);
     $this->assertInstanceOf(Idea::class, $hidden);
     $hidden->setUnpublished()->save();
@@ -180,6 +183,8 @@ class IdeasPageCacheTest extends BrowserTestBase {
    * Asserts an answer without content, a fresh one first and a cached one next.
    */
   protected function assertCachedAnswer(int $id, int $status, ?int $target = NULL): void {
+    // As drupalGet() does: the next save here invalidates the same tags again.
+    $this->refreshVariables();
     foreach (['MISS', 'HIT'] as $cache) {
       $response = $this->getHttpClient()->request('GET', $this->getAbsoluteUrl("ideas/$id"), [
         'allow_redirects' => FALSE,
