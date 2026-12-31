@@ -1,0 +1,10 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+
+  cache_context.user.idea_list_access:
+    class: Drupal\ideas\Cache\Context\IdeaListAccessCacheContext
+    arguments: ['@current_user', '@user_permissions_hash_generator']
+    tags:
+      - { name: cache.context }

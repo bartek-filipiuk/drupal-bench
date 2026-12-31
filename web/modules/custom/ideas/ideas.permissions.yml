@@ -1,0 +1,13 @@
+view ideas:
+  title: 'View ideas'
+  description: 'View published ideas on the public board and detail pages.'
+create ideas:
+  title: 'Create ideas'
+  description: 'Submit new ideas and view or edit own open published ideas.'
+vote on ideas:
+  title: 'Vote on ideas'
+  description: 'Vote and unvote on open or planned ideas.'
+administer ideas:
+  title: 'Administer ideas'
+  description: 'Moderate ideas, change status, publish or unpublish, and merge duplicates.'
+  restrict access: true
