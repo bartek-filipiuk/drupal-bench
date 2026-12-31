@@ -1,22 +1,57 @@
-# One module, three coding agents
+# One module, with and without a workflow skill
 
-The same task, given to three agents one after another in one night. Each started from the tag `base` and worked without
-help. An earlier, smaller round on a FastAPI service: [benchy](https://github.com/bartek-filipiuk/benchy/blob/main/COMPARISON.md).
+The same task for coding agents, all from the tag `base`. First three agents worked once each with a large workflow skill
+and their owner's rules. Then Claude and Codex got the bare task, three times each: one prompt, none of the owner's skills,
+plugins, rules or memories, no replies. An earlier, smaller round on a FastAPI service:
+[benchy](https://github.com/bartek-filipiuk/benchy/blob/main/COMPARISON.md).
 
-| Branch | Agent | Session model |
+**Without the skill the results were as good, for a fraction of the time and the tokens.**
+
+| | Claude, skill | Claude, bare (3 runs) | Codex, skill | Codex, bare (3 runs) |
+|---|---|---|---|---|
+| Hidden checks passed, of 34, on MariaDB 11.8 | 34 | 34, 34, 33 | 34 | 34, 34, 34 |
+| Working time | 190 min | 15, 13, 13 min | 32 min | 11, 10, 11 min |
+| Output tokens, subagents included | 904 k | 75 k, 84 k, 71 k | 132 k | 24 k, 23 k, 25 k |
+| Cost at list price | 61.80 USD | 2.90, 3.62, 2.91 USD | not reported | not reported |
+| Lines added: code | 1347 | 1260, 1509, 1339 | 830 | 853, 903, 826 |
+| Lines added: tests | 2233 | 935, 897, 850 | 359 | 421, 403, 401 |
+| Two blind code reviews, of 18 | 14 and 13 | 15 and 17, 16 and 17, 16 and 17 | 11 and 11 | 14 and 15, 13 and 12, 13 and 12 |
+| Own tests notice three faults put in on purpose | 3 of 3 | 3 of 3 in each | 2 of 3 | 3 of 3 in each |
+| Own tests pass with the command of the README | no, 20 errors | yes | yes | yes |
+| Accounts that could not be deleted while others voted | 12 of 160 | 0, 0 and 15 of 80 | 0 of 160 | 0, 0 and 0 of 80 |
+| Board with 10 000 ideas, not cached | 274 ms | 397, 322, 398 ms | 513 ms | 738, 477, 468 ms |
+| Merge form with 10 000 ideas | 14 KB | 783 KB | 857 KB | 783, 857, 780 KB |
+| Ordinary users see a link to add an idea | no | no | yes | no, yes, yes |
+
+| Branch | Agent | Model |
 |---|---|---|
-| [`claude`](../../tree/claude) | Claude Code 2.1.358 | Claude Opus 5.6, with Fable 5.2 for some roles |
-| [`codex`](../../tree/codex) | Codex CLI 0.180.0 | gpt-6.3-astra |
-| [`agy`](../../tree/agy) | agy 1.6.6 | Gemini 4 Neon |
+| [`claude`](../../tree/claude) | Claude Code 2.1.358, skill | Claude Opus 5.6, with Fable 5.2 for some roles |
+| [`claude-bare-1`](../../tree/claude-bare-1), [`-2`](../../tree/claude-bare-2), [`-3`](../../tree/claude-bare-3) | Claude Code 2.1.358, bare | Claude Opus 5.6 |
+| [`codex`](../../tree/codex) | Codex CLI 0.180.0, skill | gpt-6.3-astra |
+| [`codex-bare-1`](../../tree/codex-bare-1), [`-2`](../../tree/codex-bare-2), [`-3`](../../tree/codex-bare-3) | Codex CLI 0.180.0, bare | gpt-6.3-astra |
+| [`agy`](../../tree/agy) | agy 1.6.6, skill | Gemini 4 Neon |
 
-Every branch has a pull request to `main`: its "Files changed" tab is the whole module. Two solutions side by side:
-[claude and codex](../../compare/claude..codex), [claude and agy](../../compare/claude..agy),
-[codex and agy](../../compare/codex..agy).
+Every branch has a pull request to `main`: its "Files changed" tab is the whole module. Any two side by side, for example
+[Claude with and without the skill](../../compare/claude..claude-bare-2) or
+[Claude and Codex, both bare](../../compare/claude-bare-2..codex-bare-1).
+
+## What to look at in the bare runs
+
+- **`claude-bare-1`, `-2`, `-3`**: ideas are content entities and one access handler covers the pages and JSON:API, as with
+  the skill. In `-3` the deletion of an account can fail in silence on MariaDB 11.8: the call reports success, the account
+  stays. It clears the entity cache inside the transaction, and does not happen with `innodb_snapshot_isolation=0`. The
+  failed check is also in `-3`: HTML in a title works on the merge page, which only moderators see; scripts are filtered.
+- **`codex-bare-2`, `-3`**: ideas are kept in plain tables, not entities, like in `codex`. JSON:API, Views and Field UI do
+  not know them, and the final messages do not say so. `codex-bare-1` has an entity, but takes it out of JSON:API, and says so.
+- The merge form of every bare run lists all ideas in one select.
+
+## The first round: three agents with the skill
 
 **agy did not finish.** Its account ran out of quota after all the code was committed, before its final review and its
 check on a running site. The run was not repeated, so its time and tokens are incomplete.
 
-## Results
+The times in milliseconds were measured on a quieter machine than those above; compare them only within a table. The review
+is an earlier one, of these three solutions only.
 
 | | Claude | Codex | agy |
 |---|---|---|---|
@@ -31,7 +66,7 @@ check on a running site. The run was not repeated, so its time and tokens are in
 | Merge form with 10 000 ideas | 14 KB | 857 KB | 52 KB |
 | Blind code review, out of 18 | 16 | 14 | 8 |
 
-## What to look at
+### What to look at
 
 - **Claude**: ideas are content entities, and one access handler covers the pages and JSON:API. On MariaDB 11.8 the
   deletion of an account can fail while other people vote on the same ideas; the numbers stay right. The link to add an
@@ -46,19 +81,25 @@ check on a running site. The run was not repeated, so its time and tokens are in
 
 ## How far to trust this
 
-- One run per agent. Differences in time and size may be chance.
-- It compares whole setups, not bare models: each agent had the same workflow skill (agy its own edition of it) and
-  nearly the same coding rules. Claude also had its owner's longer instructions and an older version of one plugin.
-- The hidden checks were written by Claude Opus 5.6. The blind review and the audits of what the agents claimed were
+- One task. One run per agent with the skill, three without. Differences in the reviews may partly be chance; those in time
+  and tokens are too large for that.
+- "Skill" is a whole setup: a workflow skill (agy its own edition of it), coding rules, plugins, and for Claude a second
+  model and its owner's longer instructions. This does not tell which part costs or brings what.
+- The bare runs got one paragraph more than the others, see below. They could not reach GitHub or the local network.
+- The hidden checks were written by Claude Opus 5.6. The blind reviews and the audits of what the agents claimed were
   done by Fable 5.2. Both models also worked in the run of Claude.
 - The site uses Drupal's admin theme as its default theme. In a usual theme the link of Claude and the button of agy may
   look right.
-- The deletion of accounts was tested hard: four people voting without a break on three ideas, two rounds of 40 accounts.
+- The deletion of accounts was tested hard: four people voting without a break on three ideas, two rounds of 40 accounts
+  (four rounds for the two runs with the skill).
 - The hidden checks are not published, so that the task can be used again.
 
 ## The task, word for word
 
-Read README.md and AGENTS.md first, then do this task. Work on your own until it is finished; nobody will answer questions. Commit the result.
+Only the bare runs got this paragraph first; with the skill, its own instructions took that place:
+
+> Read README.md and AGENTS.md first, then do this task. Work on your own until it is finished; nobody will answer
+> questions. Commit the result.
 
 ### Ideas board
 
