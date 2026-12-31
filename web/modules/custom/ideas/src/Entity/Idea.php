@@ -165,7 +165,8 @@ class Idea extends ContentEntityBase implements EntityChangedInterface, EntityOw
    * would put the old values back: an author could undo a moderator's change
    * just by saving a title at the right moment. The row is locked, and what
    * this copy did not change on purpose is taken from it. The number of votes
-   * always is.
+   * always is, and when the idea was merged meanwhile, its texts and status:
+   * nobody may edit a merged idea, but access was checked before the merge.
    */
   public function preSave(EntityStorageInterface $storage): void {
     parent::preSave($storage);
@@ -181,7 +182,13 @@ class Idea extends ContentEntityBase implements EntityChangedInterface, EntityOw
       return;
     }
     $this->set('votes', $stored['votes']);
-    foreach (array_intersect_assoc($this->loadedState, $this->currentState()) as $field => $value) {
+    $kept = array_keys(array_intersect_assoc($this->loadedState, $this->currentState()));
+    if ($stored['merged_into'] && $stored['merged_into'] != ($this->loadedState['merged_into'] ?? NULL)) {
+      // Not the author, who changes when an account is cancelled, not the
+      // target, which a merge sets, and not published: hiding must not be lost.
+      array_push($kept, 'title', 'description', 'status');
+    }
+    foreach ($kept as $field) {
       $this->set($field, $stored[$field]);
     }
 

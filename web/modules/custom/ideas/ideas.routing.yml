@@ -13,3 +13,11 @@ entity.idea.canonical:
   requirements:
     _entity_access: 'idea.view'
     idea: \d+
+entity.idea.merge_form:
+  path: '/ideas/{idea}/merge'
+  defaults:
+    _form: '\Drupal\ideas\Form\MergeForm'
+    _title: 'Merge idea'
+  requirements:
+    _entity_access: 'idea.merge'
+    idea: \d+

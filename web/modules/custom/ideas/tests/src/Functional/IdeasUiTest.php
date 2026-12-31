@@ -202,7 +202,7 @@ class IdeasUiTest extends BrowserTestBase {
     $assert->checkboxNotChecked('Published');
     foreach ([$this->author, NULL] as $account) {
       $account ? $this->drupalLogin($account) : $this->drupalLogout();
-      foreach ([$path, "$path/edit"] as $hidden) {
+      foreach ([$path, "$path/edit", "$path/merge"] as $hidden) {
         $this->drupalGet($hidden);
         $assert->statusCodeEquals(403);
         $assert->responseNotContains('Moderated');
@@ -324,6 +324,215 @@ class IdeasUiTest extends BrowserTestBase {
     $this->drupalGet($path);
     $assert->statusCodeEquals(200);
     $this->assertVotes($id, 1, NULL);
+  }
+
+  /**
+   * Merging: who may, what the field takes, and where everybody ends up.
+   */
+  public function testMerge(): void {
+    $assert = $this->assertSession();
+    $voting = $this->container->get(IdeaVoting::class);
+    $voter = $this->drupalCreateUser(['view ideas', 'vote on ideas']);
+    $source = $this->createIdea(['title' => 'Duplicate']);
+    $path = 'ideas/' . $source->id();
+    $voting->vote((int) $source->id(), (int) $voter->id());
+    $target = $this->createIdea(['title' => 'Dup, "B" (two)']);
+    $namesake = $this->createIdea(['title' => 'Duplicate <em>']);
+    $twins = [$this->createIdea(['title' => 'A & B'])->id(), $this->createIdea(['title' => 'A & B'])->id()];
+    $merged = $this->createIdea(['title' => 'Merged before', 'merged_into' => $twins[0]]);
+    // Titles that look like ids: the number is the one of another idea.
+    $year = $this->createIdea(['title' => (string) $target->id()]);
+    $second = $this->createIdea(['title' => "Dark mode ({$target->id()})"]);
+
+    foreach ([$this->author, $voter, NULL] as $account) {
+      $account ? $this->drupalLogin($account) : $this->drupalLogout();
+      $this->drupalGet($path);
+      $assert->linkNotExists('Merge');
+      $this->drupalGet("$path/merge");
+      $assert->statusCodeEquals(403);
+    }
+
+    $this->drupalLogin($this->moderator);
+    $this->drupalGet($path);
+    $this->clickLink('Merge');
+    $assert->addressEquals("$path/merge");
+    $assert->pageTextContains('Duplicate');
+    $refused = [
+      '   ' => 'Merge into field is required',
+      (string) $source->id() => 'no other idea',
+      "Duplicate ({$source->id()})" => 'no other idea',
+      (string) $merged->id() => 'no other idea',
+      'Merged before' => 'no other idea',
+      '99999999999999999999' => 'no other idea',
+      '-1' => 'no other idea',
+      'Dup' => 'no other idea',
+      "Not a title ({$target->id()}) at all" => 'no other idea',
+      'A & B' => "\"A & B ($twins[0])\", \"A & B ($twins[1])\"",
+    ];
+    foreach ($refused as $input => $message) {
+      $this->submitForm(['Merge into' => $input], 'Merge');
+      $assert->addressEquals("$path/merge");
+      $assert->statusMessageContains($message, 'error');
+    }
+    $this->assertNull(Idea::load($source->id())?->get('merged_into')->target_id);
+
+    // Every line is one merge: what is typed, and the idea it means. The
+    // quotes are what the suggestions put around a title with a comma.
+    $accepted = [
+      'the bare id' => [(string) $target->id(), $target],
+      'title' => ['Dup, "B" (two)', $target],
+      'title and id' => ["A & B ($twins[1])", Idea::load($twins[1])],
+      'suggestion' => ['"Dup, ""B"" (two) (' . $target->id() . ')"', $target],
+      'title like an id' => ["{$target->id()} ({$year->id()})", $year],
+      'title that ends like an id' => ["Dark mode ({$target->id()})", $second],
+      // The idea itself is no candidate, so its title is not ambiguous.
+      'title of the idea itself' => ['Duplicate <em>', $namesake],
+    ];
+    foreach ($accepted as $case => [$input, $expected]) {
+      $idea = $this->createIdea(['title' => 'Duplicate <em>']);
+      $this->drupalGet('ideas/' . $idea->id() . '/merge');
+      $this->submitForm(['Merge into' => $input], 'Merge');
+      $this->assertInstanceOf(Idea::class, $expected);
+      $assert->addressEquals('ideas/' . $expected->id());
+      $assert->statusMessageContains('Duplicate <em> has been merged into this idea.', 'status');
+      $stored = \Drupal::entityTypeManager()->getStorage('idea')->loadUnchanged($idea->id());
+      $this->assertInstanceOf(Idea::class, $stored);
+      $this->assertSame($expected->id(), $stored->get('merged_into')->target_id, $case);
+    }
+
+    // A title of the greatest length fits, with its id.
+    $long = $this->createIdea(['title' => str_repeat('ab', 127) . 'c']);
+    $this->drupalGet("$path/merge");
+    $this->submitForm(['Merge into' => $long->label() . " ({$long->id()})"], 'Merge');
+    $assert->addressEquals('ideas/' . $long->id());
+    $this->assertSame('1', $assert->elementExists('css', "[data-idea-votes='{$long->id()}']")->getHtml());
+
+    // The address leads on, and nothing can be done with the idea any more.
+    $this->drupalGet($path);
+    $assert->addressEquals('ideas/' . $long->id());
+    foreach (['edit', 'merge'] as $page) {
+      $this->drupalGet("$path/$page");
+      $assert->statusCodeEquals(403);
+    }
+    $this->drupalLogin($voter);
+    $this->drupalGet('ideas/' . $long->id());
+    $this->assertVotes((int) $long->id(), 1, 'Remove vote');
+  }
+
+  /**
+   * An id in parentheses only counts after the title of that idea.
+   */
+  public function testMergeByTitleAndId(): void {
+    $assert = $this->assertSession();
+    $source = $this->createIdea(['title' => 'Dark']);
+    $path = 'ideas/' . $source->id() . '/merge';
+    $dup = $this->createIdea(['title' => 'Dup']);
+    $like = $this->createIdea(['title' => "Dup ({$dup->id()})"]);
+    $this->createIdea(['title' => 'Light', 'merged_into' => $dup->id()]);
+    $this->drupalLogin($this->moderator);
+
+    // The title of a merged idea, of the idea itself and of none at all.
+    foreach (['Light', 'Dark', 'Foo'] as $title) {
+      $this->assertMergeRefused($path, "$title ({$dup->id()})", 'There is no other idea');
+    }
+    // One idea has this title, and it is what is suggested for the other one.
+    $both = "\"Dup ({$dup->id()})\", \"{$like->label()} ({$like->id()})\"";
+    $this->assertMergeRefused($path, (string) $like->label(), $both);
+    $assert->statusMessageContains('Enter only the number', 'error');
+
+    // More ideas than the message lists.
+    for ($i = 0; $i < 7; $i++) {
+      $this->createIdea(['title' => 'Twin']);
+    }
+    $this->assertMergeRefused($path, 'Twin', 'Enter only the number');
+    $this->assertSame(5, substr_count($assert->elementExists('css', '[aria-label="Error message"]')->getText(), '"Twin ('));
+
+    $ways = [[$dup, (string) $dup->id()], [$like, (string) $like->id()], [$dup, " dup  ({$dup->id()}) "]];
+    // As the suggestions write them: with quotes, other spaces, or as they are.
+    $matcher = $this->container->get('entity.autocomplete_matcher');
+    foreach (['Odd, "quoted"', 'Odd  double   spaces', ' Odd space', 'Odd <b>html</b> &amp; more'] as $title) {
+      $idea = $this->createIdea(['title' => $title]);
+      $suggested = array_column($matcher->getMatches('idea', 'ideas_merge_target', ['entity' => $source], $title), 'value');
+      $this->assertCount(1, $suggested);
+      $ways[] = [$idea, $suggested[0]];
+      $ways[] = [$idea, "$title ({$idea->id()})"];
+    }
+    foreach ($ways as [$target, $input]) {
+      $idea = $this->createIdea(['title' => 'Duplicate']);
+      $this->drupalGet('ideas/' . $idea->id() . '/merge');
+      $this->submitForm(['Merge into' => $input], 'Merge');
+      $assert->addressEquals('ideas/' . $target->id());
+    }
+  }
+
+  /**
+   * Asserts that nothing is merged and what the message says.
+   */
+  protected function assertMergeRefused(string $path, string $input, string $message): void {
+    $this->drupalGet($path);
+    $this->submitForm(['Merge into' => $input], 'Merge');
+    $this->assertSession()->addressEquals($path);
+    $this->assertSession()->statusMessageContains($message, 'error');
+    $this->assertSession()->statusMessageNotExists('status');
+    $this->assertEquals(0, \Drupal::entityQuery('idea')->accessCheck(FALSE)->condition('title', 'Dark')->exists('merged_into')->count()->execute());
+  }
+
+  /**
+   * The suggestions leave out what cannot be chosen.
+   */
+  public function testMergeSuggestions(): void {
+    $source = $this->createIdea(['title' => 'Dark one']);
+    $target = $this->createIdea(['title' => 'Dark two', 'published' => FALSE]);
+    $this->createIdea(['title' => 'Dark three', 'merged_into' => $target->id()]);
+    $this->drupalLogin($this->moderator);
+    $this->drupalGet('ideas/' . $source->id() . '/merge');
+    $path = (string) $this->assertSession()->fieldExists('Merge into')->getAttribute('data-autocomplete-path');
+    $url = $this->getAbsoluteUrl($path) . '&q=dark';
+    $this->assertSame(["Dark two ({$target->id()})"], array_column((array) json_decode($this->drupalGet($url), TRUE), 'value'));
+
+    // With the address of a moderator others still see no hidden idea.
+    $this->drupalLogin($this->drupalCreateUser(['view ideas']));
+    $this->assertSame(["Dark one ({$source->id()})"], array_column((array) json_decode($this->drupalGet($url), TRUE), 'value'));
+  }
+
+  /**
+   * Pages opened before the merge change nothing on the merged idea.
+   */
+  public function testPagesFromBeforeTheMerge(): void {
+    $assert = $this->assertSession();
+    $voting = $this->container->get(IdeaVoting::class);
+    $voter = $this->drupalCreateUser(['view ideas', 'vote on ideas', 'create ideas']);
+    $uid = (int) $voter->id();
+    $this->drupalLogin($voter);
+    foreach (['Vote' => 0, 'Remove vote' => 1] as $button => $votes) {
+      [$source, $target] = [$this->createIdea(), $this->createIdea()];
+      $votes && $voting->vote((int) $source->id(), $uid);
+      $this->drupalGet('ideas/' . $source->id());
+      $voting->merge((int) $source->id(), (int) $target->id());
+      $this->submitForm([], $button);
+      $assert->addressEquals('ideas/' . $target->id());
+      $assert->statusMessageContains('Your vote has not been changed', 'warning');
+      $this->assertVotes((int) $target->id(), $votes, $button);
+      $this->assertFalse($voting->hasVoted((int) $source->id(), $uid));
+    }
+
+    $forms = [
+      [$voter, 'edit', 'Save'],
+      [$this->moderator, 'edit', 'Save'],
+      [$this->moderator, 'merge', 'Merge'],
+    ];
+    foreach ($forms as [$account, $page, $button]) {
+      [$source, $target, $other] = [$this->createIdea(['uid' => $uid]), $this->createIdea(), $this->createIdea()];
+      $this->drupalLogin($account);
+      $this->drupalGet("ideas/{$source->id()}/$page");
+      $voting->merge((int) $source->id(), (int) $target->id());
+      $this->submitForm($page === 'edit' ? ['Title' => 'Too late'] : ['Merge into' => $other->id()], $button);
+      $assert->statusCodeEquals(403);
+      $stored = \Drupal::entityTypeManager()->getStorage('idea')->loadUnchanged($source->id());
+      $this->assertInstanceOf(Idea::class, $stored);
+      $this->assertSame('Dark mode', $stored->label());
+      $this->assertSame($target->id(), $stored->get('merged_into')->target_id);
+    }
   }
 
   /**

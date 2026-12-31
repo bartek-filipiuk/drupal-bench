@@ -7,7 +7,9 @@ namespace Drupal\ideas\Controller;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
+use Drupal\Core\Http\Exception\CacheableNotFoundHttpException;
 use Drupal\Core\Pager\PagerManagerInterface;
+use Drupal\Core\Routing\LocalRedirectResponse;
 use Drupal\ideas\Entity\Idea;
 use Drupal\ideas\Form\VoteForm;
 use Symfony\Component\HttpFoundation\Request;
@@ -89,10 +91,14 @@ class IdeaController extends ControllerBase {
   /**
    * Shows an idea with its number of votes and the button to vote.
    *
-   * @return array<string, mixed>
-   *   The page.
+   * @return array<string, mixed>|\Drupal\Core\Routing\LocalRedirectResponse
+   *   The page, or the way to the idea that this one was merged into.
    */
-  public function view(Idea $idea, Request $request): array {
+  public function view(Idea $idea, Request $request): array|LocalRedirectResponse {
+    if (!$idea->get('merged_into')->isEmpty()) {
+      return $this->redirectToTarget($idea, $request);
+    }
+
     $build = [
       'idea' => $this->entityTypeManager()->getViewBuilder('idea')->view($idea),
       'votes' => [
@@ -118,6 +124,30 @@ class IdeaController extends ControllerBase {
       ->addCacheableDependency($access)
       ->applyTo($build);
     return $build;
+  }
+
+  /**
+   * Sends visitors of a merged idea to its target.
+   *
+   * Whether they may see the target is checked there.
+   */
+  private function redirectToTarget(Idea $idea, Request $request): LocalRedirectResponse {
+    // The address of the redirect varies by site. The 404 has to say so too, or
+    // the dynamic page cache cannot put it in the place of the redirect.
+    $cache = CacheableMetadata::createFromObject($idea)->addCacheContexts(['url.site']);
+    $target = $idea->get('merged_into')->entity;
+    if (!$target instanceof Idea) {
+      // Deleted with the account of its author.
+      throw new CacheableNotFoundHttpException($cache);
+    }
+    if ($request->request->get('form_id') === 'ideas_vote_form' && $this->currentUser()->isAuthenticated()) {
+      // Sent from a page that was opened before the merge.
+      $this->messenger()->addWarning($this->t('Your vote has not been changed, because the idea has been merged into another one.'));
+    }
+    $url = $target->toUrl()->setAbsolute()->toString(TRUE);
+    $response = new LocalRedirectResponse($url->getGeneratedUrl(), 301);
+    $response->addCacheableDependency($cache->addCacheableDependency($target)->addCacheableDependency($url));
+    return $response;
   }
 
   /**

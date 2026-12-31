@@ -48,8 +48,16 @@ class IdeaForm extends ContentEntityForm {
    *   The form state.
    */
   public function save(array $form, FormStateInterface $form_state): int {
+    assert($this->entity instanceof Idea);
     $result = parent::save($form, $form_state);
-    $this->messenger()->addStatus($this->t('The idea has been saved.'));
+    if ($this->entity->get('merged_into')->isEmpty()) {
+      $this->messenger()->addStatus($this->t('The idea has been saved.'));
+    }
+    else {
+      // A merged idea has no edit form, so the merge came after the validation.
+      // @see \Drupal\ideas\Entity\Idea::preSave()
+      $this->messenger()->addWarning($this->t('The idea has been merged into another one meanwhile. Your changes to its title, description and status have not been saved.'));
+    }
     $form_state->setRedirectUrl($this->entity->toUrl());
     return $result;
   }

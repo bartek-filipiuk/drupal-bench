@@ -83,6 +83,58 @@ class IdeaVoting {
   }
 
   /**
+   * Merges an idea into another one, which gets its votes.
+   *
+   * Ideas that were merged into the source follow it, so that a target is never
+   * merged itself and every old address leads on in one step.
+   *
+   * @return bool
+   *   FALSE when both are the same, one does not exist or is merged already.
+   */
+  public function merge(int $source_id, int $target_id): bool {
+    if ($source_id === $target_id) {
+      return FALSE;
+    }
+    $storage = $this->entityTypeManager->getStorage('idea');
+    // Outside the transaction: with REPEATABLE READ this read would decide what
+    // the ones after the locks see. It only serves the order of the locks.
+    $merged = $this->database->select('idea', 'i')->fields('i', ['id'])->condition('merged_into', $source_id)->execute()?->fetchCol() ?? [];
+
+    return $this->inTransaction(function () use ($source_id, $target_id, $storage, $merged): bool {
+      $ideas = $this->database->select('idea', 'i')
+        ->fields('i', ['id', 'merged_into'])
+        ->condition('id', [$source_id, $target_id, ...$merged], 'IN')
+        ->orderBy('id');
+      $ideas->forUpdate();
+      $not_merged = array_keys($ideas->execute()?->fetchAllKeyed() ?? [], NULL, TRUE);
+      if (array_diff([$source_id, $target_id], $not_merged)) {
+        return FALSE;
+      }
+
+      $voters = $this->database->select('idea_vote', 't')->fields('t', ['uid'])->condition('idea_id', $target_id);
+      $votes = $this->database->select('idea_vote', 'v')
+        ->fields('v', ['uid'])
+        ->condition('idea_id', $source_id)
+        ->condition('uid', $voters, 'NOT IN');
+      $votes->addExpression(':target_id', 'idea_id', [':target_id' => $target_id]);
+      $this->database->insert('idea_vote')->from($votes)->execute();
+      $this->database->delete('idea_vote')->condition('idea_id', $source_id)->execute();
+
+      // Read again: one more may have been merged before the source was locked.
+      $followers = $this->database->select('idea', 'i')->fields('i', ['id'])->condition('merged_into', $source_id)->orderBy('id');
+      $followers->forUpdate();
+      $ids = [$source_id, ...$followers->execute()?->fetchCol() ?? []];
+      $storage->resetCache($ids);
+      /** @var \Drupal\ideas\Entity\Idea $idea */
+      foreach ($storage->loadMultiple($ids) as $idea) {
+        $idea->set('merged_into', $target_id)->save();
+      }
+      $this->recount([$source_id, $target_id]);
+      return TRUE;
+    });
+  }
+
+  /**
    * Removes all votes of a deleted account, also from closed ideas.
    */
   public function deleteVotesOfUser(int $uid): void {

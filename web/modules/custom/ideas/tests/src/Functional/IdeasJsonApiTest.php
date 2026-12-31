@@ -269,6 +269,50 @@ class IdeasJsonApiTest extends BrowserTestBase {
   }
 
   /**
+   * The app sees a merge at once, and can still follow an old link.
+   */
+  public function testMerge(): void {
+    $voting = $this->container->get(IdeaVoting::class);
+    $ideas = [];
+    foreach (['A', 'B', 'C'] as $title) {
+      $ideas[] = $this->createIdea(['title' => $title]);
+    }
+    [$a, $b, $c] = $ideas;
+    $voting->vote((int) $a->id(), (int) $this->moderator->id());
+    $read = function (Idea $idea, string $query = ''): array {
+      [$status, $body] = $this->api('GET', '/' . $idea->uuid() . $query);
+      $this->assertSame(200, $status, $body);
+      return Json::decode($body);
+    };
+
+    // The answers are in the cache before each merge.
+    $this->assertSame(1, $read($a)['data']['attributes']['votes']);
+    $this->assertSame(['A', 'B', 'C'], $this->titles('?sort=title'));
+    $rest = ['A', 'B', 'C'];
+    foreach ([[$a, $b], [$b, $c]] as [$source, $target]) {
+      $this->assertTrue($voting->merge((int) $source->id(), (int) $target->id()));
+      array_shift($rest);
+      $this->assertSame($rest, $this->titles('?sort=title'));
+      $data = $read($a)['data'];
+      $this->assertSame(0, $data['attributes']['votes']);
+      $this->assertSame($target->uuid(), $data['relationships']['merged_into']['data']['id']);
+      $this->assertSame(1, $read($target)['data']['attributes']['votes']);
+    }
+
+    $this->drupalLogin($this->author);
+    $this->assertSame(403, $this->patch($a, ['title' => 'No']));
+    $this->drupalLogin($this->moderator);
+    $this->assertSame(403, $this->patch($a, ['title' => 'No']));
+    $this->assertSame(200, $this->patch($c, ['published' => FALSE, 'title' => 'Secret']));
+
+    // A hidden target is an id and nothing more.
+    $this->drupalLogin($this->author);
+    $body = (string) json_encode($read($a, '?include=merged_into'));
+    $this->assertStringContainsString($c->uuid(), $body);
+    $this->assertStringNotContainsString('Secret', $body);
+  }
+
+  /**
    * The number of votes is there to read, the votes themselves are not.
    */
   public function testVotes(): void {

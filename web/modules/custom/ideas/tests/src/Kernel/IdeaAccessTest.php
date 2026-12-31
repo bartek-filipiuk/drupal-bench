@@ -291,7 +291,8 @@ class IdeaAccessTest extends KernelTestBase {
     $this->loadCopy($idea)->setUnpublished()->set('status', 'done')->set('merged_into', $target->id())->save();
     $this->setVotes($idea, 7);
     $stale->set('title', 'New title')->save();
-    $this->assertStored($idea, 'New title', 'done', FALSE, $target->id(), 7);
+    // A merge meanwhile refuses the change of the copy too.
+    $this->assertStored($idea, 'An idea', 'done', FALSE, $target->id(), 7);
 
     // The same copy is saved again after yet another change.
     $this->loadCopy($idea)->setPublished()->set('status', 'planned')->set('merged_into', NULL)->save();

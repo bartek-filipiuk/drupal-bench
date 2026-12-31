@@ -6,3 +6,7 @@ entity.idea.edit_form:
   title: 'Edit'
   route_name: entity.idea.edit_form
   base_route: entity.idea.canonical
+entity.idea.merge_form:
+  title: 'Merge'
+  route_name: entity.idea.merge_form
+  base_route: entity.idea.canonical

@@ -124,6 +124,75 @@ class IdeasPageCacheTest extends BrowserTestBase {
   }
 
   /**
+   * The address of a merged idea leads to the last target, from the cache too.
+   */
+  public function testMergedAddress(): void {
+    Role::load('anonymous')->grantPermissions(['view ideas'])->save();
+    $voting = $this->container->get(IdeaVoting::class);
+    $ideas = [];
+    foreach (['a', 'b', 'c'] as $i => $key) {
+      $ideas[$key] = Idea::create([
+        'title' => "Idea $key",
+        'description' => 'Some text',
+        'uid' => 0,
+        'created' => 1000 - $i,
+      ]);
+      $ideas[$key]->save();
+    }
+    [$a, $b, $c] = array_map(static fn (Idea $idea): int => (int) $idea->id(), array_values($ideas));
+    foreach ([$a, $a, $b] as $id) {
+      $voting->vote($id, (int) $this->drupalCreateUser()->id());
+    }
+    $this->assertCachedPage($a, 2);
+    $this->assertCachedPage($b, 1);
+    $this->assertCachedBoard([$a => '2', $b => '1', $c => '0']);
+
+    $voting->merge($a, $b);
+    $this->assertCachedAnswer($a, 301, $b);
+    $this->assertCachedPage($b, 3);
+    $this->assertCachedBoard([$b => '3', $c => '0']);
+    $this->assertCachedBoard([$b => '3', $c => '0'], 'open');
+
+    $voting->merge($b, $c);
+    $this->assertCachedAnswer($a, 301, $c);
+    $this->assertCachedAnswer($b, 301, $c);
+    $this->assertCachedPage($c, 3);
+    $this->assertCachedBoard([$c => '3']);
+
+    // A hidden target answers for itself, and a hidden merged idea does not
+    // even lead there.
+    $storage = $this->container->get('entity_type.manager')->getStorage('idea');
+    $target = $storage->loadUnchanged($c);
+    $this->assertInstanceOf(Idea::class, $target);
+    $target->setUnpublished()->save();
+    $this->assertCachedAnswer($a, 301, $c);
+    $this->assertCachedAnswer($c, 403);
+    $hidden = $storage->loadUnchanged($a);
+    $this->assertInstanceOf(Idea::class, $hidden);
+    $hidden->setUnpublished()->save();
+    $this->assertCachedAnswer($a, 403);
+
+    $target->delete();
+    $this->assertCachedAnswer($b, 404);
+  }
+
+  /**
+   * Asserts an answer without content, a fresh one first and a cached one next.
+   */
+  protected function assertCachedAnswer(int $id, int $status, ?int $target = NULL): void {
+    foreach (['MISS', 'HIT'] as $cache) {
+      $response = $this->getHttpClient()->request('GET', $this->getAbsoluteUrl("ideas/$id"), [
+        'allow_redirects' => FALSE,
+        'http_errors' => FALSE,
+      ]);
+      $this->assertSame($status, $response->getStatusCode());
+      $this->assertSame([$cache], $response->getHeader('X-Drupal-Cache'));
+      $this->assertSame($target ? [$this->getAbsoluteUrl("ideas/$target")] : [], $response->getHeader('Location'));
+      $this->assertStringNotContainsString('Idea ', (string) $response->getBody());
+    }
+  }
+
+  /**
    * The button of one person is not shown to the next one.
    */
   public function testButtonIsPersonal(): void {
