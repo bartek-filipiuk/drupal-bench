@@ -1,0 +1,12 @@
+view ideas:
+  title: 'View ideas'
+create ideas:
+  title: 'Create ideas'
+  description: 'Post ideas, and edit your own ideas as long as they are open.'
+vote on ideas:
+  title: 'Vote on ideas'
+  description: 'Only has an effect for people who are logged in.'
+administer ideas:
+  title: 'Administer ideas'
+  description: 'View and edit all ideas, set their status, hide them and merge duplicates.'
+  restrict access: true

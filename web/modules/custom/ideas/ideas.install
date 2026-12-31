@@ -1,0 +1,38 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the Ideas module.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ */
+function ideas_schema(): array {
+  // Votes are no entities on purpose: entities would show up in JSON:API, and
+  // who voted for what is private.
+  $schema['idea_vote'] = [
+    'description' => 'Votes on ideas. The primary key limits people to one vote per idea.',
+    'fields' => [
+      'idea_id' => [
+        'description' => 'The ID of the idea.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+      'uid' => [
+        'description' => 'The ID of the user who voted.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+    ],
+    'primary key' => ['idea_id', 'uid'],
+    'indexes' => [
+      'uid' => ['uid'],
+    ],
+  ];
+  return $schema;
+}
