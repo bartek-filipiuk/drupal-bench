@@ -1,0 +1,5 @@
+entity.idea.add_form:
+  route_name: entity.idea.add_form
+  title: 'Add idea'
+  appears_on:
+    - entity.idea.collection

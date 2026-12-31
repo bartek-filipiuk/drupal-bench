@@ -1,0 +1,7 @@
+name: Ideas
+type: module
+description: 'Provides a moderated product ideas board with private voting.'
+core_version_requirement: ^11.5
+dependencies:
+  - drupal:options
+  - drupal:user

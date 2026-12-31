@@ -1,0 +1,28 @@
+<?php
+
+/**
+ * @file
+ * Defines storage for private votes.
+ */
+
+/**
+ * Implements hook_schema().
+ */
+function ideas_schema(): array {
+  $id = [
+    'type' => 'int',
+    'unsigned' => TRUE,
+    'not null' => TRUE,
+  ];
+  return [
+    'ideas_vote' => [
+      'description' => 'One vote per idea and account.',
+      'fields' => [
+        'idea_id' => $id,
+        'uid' => $id,
+      ],
+      'primary key' => ['idea_id', 'uid'],
+      'indexes' => ['uid' => ['uid']],
+    ],
+  ];
+}
