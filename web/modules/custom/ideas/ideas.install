@@ -1,0 +1,44 @@
+<?php
+
+/**
+ * @file
+ * Install, update, and schema hooks for the Ideas module.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ */
+function ideas_schema(): array {
+  $schema['ideas_vote'] = [
+    'description' => 'Stores private user votes on ideas.',
+    'fields' => [
+      'idea_id' => [
+        'description' => 'The {idea}.id that was voted on.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+      'uid' => [
+        'description' => 'The {users}.uid of the voter.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+      'created' => [
+        'description' => 'Unix timestamp when the vote was cast.',
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+    ],
+    'primary key' => ['idea_id', 'uid'],
+    'indexes' => [
+      'uid' => ['uid'],
+    ],
+  ];
+
+  return $schema;
+}

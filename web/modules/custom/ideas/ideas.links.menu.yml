@@ -1,0 +1,6 @@
+entity.idea.collection:
+  title: 'Ideas'
+  description: 'Moderate product ideas, statuses, publishing, and duplicate merges.'
+  route_name: entity.idea.collection
+  parent: system.admin_content
+  weight: 20

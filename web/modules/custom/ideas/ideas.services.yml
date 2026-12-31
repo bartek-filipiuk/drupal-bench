@@ -1,0 +1,23 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+
+  cache_context.user.idea_list_access:
+    class: Drupal\ideas\Cache\Context\IdeaListAccessCacheContext
+    tags:
+      - { name: cache.context }
+
+  ideas.vote_manager:
+    class: Drupal\ideas\Service\IdeaVoteManager
+  Drupal\ideas\Service\IdeaVoteManager: '@ideas.vote_manager'
+
+  ideas.merge_manager:
+    class: Drupal\ideas\Service\IdeaMergeManager
+  Drupal\ideas\Service\IdeaMergeManager: '@ideas.merge_manager'
+
+  ideas.lazy_builder:
+    class: Drupal\ideas\IdeaLazyBuilder
+
+  ideas.access_exception_subscriber:
+    class: Drupal\ideas\EventSubscriber\IdeaAccessExceptionSubscriber

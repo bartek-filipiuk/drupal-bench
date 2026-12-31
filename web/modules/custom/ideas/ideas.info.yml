@@ -1,0 +1,7 @@
+name: Ideas
+type: module
+description: 'Product ideas board with private voting and duplicate merging.'
+core_version_requirement: ^11
+dependencies:
+  - drupal:user
+  - drupal:options
