@@ -1,0 +1,9 @@
+view ideas:
+  title: 'View published ideas'
+create ideas:
+  title: 'Create ideas'
+vote on ideas:
+  title: 'Vote on ideas'
+administer ideas:
+  title: 'Administer ideas'
+  restrict access: true

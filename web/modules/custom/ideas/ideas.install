@@ -1,0 +1,45 @@
+<?php
+
+/**
+ * @file
+ * Defines storage for ideas and private votes.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ */
+function ideas_schema(): array {
+  $id = ['type' => 'int', 'unsigned' => TRUE, 'not null' => TRUE];
+  $flag = ['type' => 'int', 'size' => 'tiny', 'not null' => TRUE];
+  return [
+    'ideas' => [
+      'fields' => [
+        'id' => ['type' => 'serial'] + $id,
+        'uid' => $id,
+        'submission' => ['type' => 'varchar_ascii', 'length' => 64],
+        'version' => $id + ['default' => 1],
+        'title' => ['type' => 'varchar', 'length' => 255, 'not null' => TRUE],
+        'description' => ['type' => 'text', 'size' => 'big', 'not null' => TRUE],
+        'created' => ['type' => 'int', 'size' => 'big', 'not null' => TRUE],
+        'status' => ['type' => 'varchar', 'length' => 16, 'not null' => TRUE, 'default' => 'open'],
+        'published' => $flag + ['default' => 1],
+        'merged_into' => $id + ['default' => 0],
+      ],
+      'primary key' => ['id'],
+      'unique keys' => ['submission' => ['submission']],
+      'indexes' => [
+        'board' => ['published', 'merged_into', 'status'],
+      ],
+    ],
+    'ideas_vote' => [
+      'fields' => [
+        'idea_id' => $id,
+        'uid' => $id,
+      ],
+      'primary key' => ['idea_id', 'uid'],
+      'indexes' => ['uid' => ['uid']],
+    ],
+  ];
+}
